@@ -1,12 +1,14 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
+from django_cf_turnstile.fields import TurnstileCaptchaField
 
 from .models import CustomUser  # Grabs the custom user model thats in apps
 
 
 class CustomUserCreationForm(UserCreationForm):
     email = forms.EmailField(required=True, label="Email Address")
+    captcha = TurnstileCaptchaField()
 
     # django-types' stubs omit UserCreationForm.Meta and clean_username; Django has both.
     class Meta(UserCreationForm.Meta):  # pyright: ignore[reportAttributeAccessIssue]

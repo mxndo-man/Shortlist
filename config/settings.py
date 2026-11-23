@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "apps.ui",
     # The /preview/ pages on fake data, until the real views exist. No models.
     "apps.ui_preview",
+    "django_cf_turnstile",
 ]
 
 MIDDLEWARE = [
@@ -172,3 +173,6 @@ TAILWIND_CLI_AUTOMATIC_MINIFY = True
 # After logging in, go to the home dashboard; after logging out, back to the landing page.
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "landing"
+
+CF_TURNSTILE_SITE_KEY = "secret"
+CF_TURNSTILE_SECRET_KEY = "secret"
