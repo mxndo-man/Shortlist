@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -60,7 +61,6 @@ INSTALLED_APPS = [
     "apps.ui",
     # The /preview/ pages on fake data, until the real views exist. No models.
     "apps.ui_preview",
-    "django_cf_turnstile",
 ]
 
 MIDDLEWARE = [
@@ -151,11 +151,20 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 
 AUTHENTICATION_BACKENDS = ["apps.accounts.backend.EmailOrUsernameModelBackend"]
 
-MAILERS = {
-    "default": {
-        "BACKEND": "django.core.mail.backends.console.EmailBackend",
-    },
-}
+EMAIL_BACKEND = env.str(
+    "EMAIL_BACKEND",
+    default="django.core.mail.backends.console.EmailBackend",
+)
+
+EMAIL_HOST = env.str("EMAIL_HOST", default="smtp-relay.brevo.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=15)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="no-reply@shortlistinternships.com")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # Celery / Redis
 REDIS_URL = env("REDIS_URL")
@@ -173,6 +182,3 @@ TAILWIND_CLI_AUTOMATIC_MINIFY = True
 # After logging in, go to the home dashboard; after logging out, back to the landing page.
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "landing"
-
-CF_TURNSTILE_SITE_KEY = "secret"
-CF_TURNSTILE_SECRET_KEY = "secret"

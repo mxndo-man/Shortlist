@@ -18,12 +18,6 @@
       {% include "components/field.html" with field=form.username placeholder="liamr" hint="Letters, numbers and . + - _ only." %}
       {% include "components/field.html" with field=form.password1 label="Password" hint="At least 8 characters, and not a common password." %}
       {% include "components/field.html" with field=form.password2 label="Confirm password" no_hint=True %}
-      <div class="mx-auto flex justify-center">
-        {{ form.captcha }}
-        {% for error in form.captcha.errors %}
-          <p class="mt-1 text-sm text-alert-ink">{{ error }}</p>
-        {% endfor %}
-      </div>
       <button type="submit" class="{% button_class 'primary' 'md' 'w-full' %}">Create account</button>
     </form>
 
