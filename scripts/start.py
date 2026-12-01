@@ -8,7 +8,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def run_compose(*args: str) -> int:
-    return subprocess.run(["docker", "compose", *args], cwd=ROOT, check=False).returncode
+    return subprocess.run(
+        ["docker", "compose", *args], cwd=ROOT, check=False
+    ).returncode
 
 
 def main() -> int:
@@ -55,7 +57,9 @@ def main() -> int:
         print("Checking logs", flush=True)
         return run_compose("logs", "-f")
     except FileNotFoundError:
-        parser.error("Docker was not found. Install Docker Desktop and ensure it is on PATH.")
+        parser.error(
+            "Docker was not found. Install Docker Desktop and ensure it is on PATH."
+        )
     return 2
 
 

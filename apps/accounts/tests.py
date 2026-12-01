@@ -24,9 +24,7 @@ class SignUpViewTests(TestCase):
 
 
 class PasswordResetTests(TestCase):
-    @override_settings(
-        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"
-    )
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_sends_email_to_account_email(self):
         user = get_user_model().objects.create_user(
             username="reset-user",
@@ -47,9 +45,7 @@ class PasswordResetTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("reset/", mail.outbox[0].body)
 
-    @override_settings(
-        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"
-    )
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_does_not_send_email_for_unknown_address(self):
         response = self.client.post(
             reverse("password_reset"),
