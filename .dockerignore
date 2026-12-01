@@ -1,0 +1,33 @@
+# dot files 
+.env
+.venv
+.git
+.github
+.vscode/
+
+#docs
+docs/
+#db
+db.sqlite3
+#celerybeat
+celerybeat-schedule*
+
+# Python bytecode (machine-specific, rebuilt on every run)
+**/__pycache__/
+**/*.py[cod]
+
+# Tool caches (ruff already self-ignores; listed for clarity)
+.ruff_cache/
+
+# Tailwind CLI binary that django-tailwind-cli downloads on first build
+.django_tailwind_cli/
+
+# Mounted at runtime (compose.yaml), not copied into the image
+data/
+
+# Private, per-machine notes never go into an image
+.notes/
+*.local.md
+
+# collectstatic output; the image builds its own
+staticfiles/

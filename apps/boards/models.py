@@ -8,6 +8,8 @@ from django.urls import reverse
 if TYPE_CHECKING:
     from django.db.models.manager import RelatedManager
 
+    from apps.postings.models import BoardPosting
+
 
 class Board(models.Model):
     """The board where the users are able to configure their friend space/board
@@ -33,6 +35,7 @@ class Board(models.Model):
 
     # Django adds this reverse relation at runtime; the annotation tells pyright about it.
     membership_set: RelatedManager[Membership]
+    boardposting_set: RelatedManager[BoardPosting]
 
     def save(self, *args, **kwargs):
         """Function to save join_code

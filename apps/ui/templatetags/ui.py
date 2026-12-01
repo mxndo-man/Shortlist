@@ -1,7 +1,7 @@
 """Template helpers for the Shortlist UI. Load them with {% load ui %}.
 
 Every helper reads only the field names and choice values in docs/contracts.md, so it works
-the same on the preview's fake objects and on the real models.
+the same on the real models and on the landing page's made-up samples.
 """
 
 import json
@@ -137,26 +137,32 @@ def first_name(person):
 CITIZENSHIP = {
     "US_CITIZEN": ("alert", "US citizens only", "US citizens only"),
     "US_PERSON": ("warn", "US citizens or PR", "US citizens or permanent residents"),
-    "WORK_AUTHORIZATION": (
+    "NO_SPONSORSHIP": (
+        "warn",
+        "No visa sponsorship",
+        "Must be able to work without a visa sponsor",
+    ),
+    "WORK_AUTHORIZED": (
         "warn",
         "Work authorization",
         "Must be authorized to work in the US",
     ),
-    "NOT_SPECIFIED": ("good", "Any citizenship", "No requirement"),
+    "NONE_MENTIONED": ("good", "Any citizenship", "No requirement"),
 }
 CLEARANCE = {
     "NONE_MENTIONED": ("good", "No clearance", "Not required"),
+    "PREFERRED": ("warn", "Clearance a plus", "Preferred, not required"),
     "ABLE_TO_OBTAIN": ("alert", "Clearance required", "Must be able to get one"),
-    "ACTIVE_REQUIRED": ("alert", "Active clearance", "Must already have one"),
+    "REQUIRED": ("alert", "Active clearance", "Must already have one"),
 }
 WORK_MODE = {
     "ONSITE": "On-site",
     "HYBRID": "Hybrid",
     "REMOTE": "Remote",
-    "UNSPECIFIED": "Not stated",
+    "NONE_MENTIONED": "Not stated",
 }
 DEGREE = {
-    "HS": "High school",
+    "HIGH_SCHOOL": "High school",
     "ASSOCIATE": "Associate",
     "BACHELOR": "Bachelor's",
     "MASTER": "Master's",
@@ -264,6 +270,7 @@ FACTS = (
     ("work_mode", "Work mode"),
     ("start_term", "Start term"),
     ("location", "Location"),
+    ("skills", "Skills"),  # last: it's a list, so its tile spans the full width
 )
 PAY_PERIOD = {"HOUR": "an hour", "YEAR": "a year", "UNKNOWN": "not stated"}
 
@@ -296,6 +303,8 @@ def _written(key, value, posting):
         return degree_text(value)
     if key == "work_mode":
         return WORK_MODE.get(value or "", "Not read yet")
+    if key == "skills":
+        return ", ".join(value or ()) or "None listed"
     return value or "Not stated"
 
 
@@ -318,28 +327,33 @@ def _fix_form(key, value):
             "initial": value or [],
             "choices": DEGREE.items(),
         }
+    if key == "skills":
+        # One skill per line, so a skill that contains a comma stays one skill.
+        return {"input": "lines", "initial": "\n".join(value or ()), "choices": ()}
     return {"input": "text", "initial": value or "", "choices": ()}
 
 
 @register.simple_tag
 def fact_source(posting, field_name, review=None):
-    """Where a fact came from: "From Greenhouse", "Extracted · 94% confident", "Checked by a
-    student". Reads Posting.field_sources and the confidence in Posting.field_details.
-    A pending FieldReview reports its own confidence."""
+    """Where a fact came from: "From Greenhouse", "Extracted", "Checked by a student".
+
+    Reads Posting.field_sources. The extractor's confidence score is not shown: it's
+    uncalibrated (a token probability for the student, a fixed placeholder for the
+    teacher and rules), so "94% confident" would claim more than we know. Whether a
+    fact needs a check comes from the pending FieldReview instead. The score stays in
+    field_details and FieldReview.confidence for debugging.
+    """
     if review is not None:
-        return f"Extracted · {round(review.confidence * 100)}% confident"
+        return "Extracted"
     source = (posting.field_sources or {}).get(field_name)
-    detail = (posting.field_details or {}).get(field_name) or {}
     if source == "user":
         return "Checked by a student"
     if source == "api":
         return f"From {provider_label(posting)}"
-    if source in ("model", "rules"):
-        label = "Extracted" if source == "model" else "Extracted by rules"
-        confidence = detail.get("confidence")
-        if confidence is None:
-            return label
-        return f"{label} · {round(confidence * 100)}% confident"
+    if source == "model":
+        return "Extracted"
+    if source == "rules":
+        return "Extracted by rules"
     return "Not extracted yet"
 
 
@@ -355,6 +369,7 @@ def facts_for(posting, reviews=()):
     """
     pending = {r.field_name: r for r in reviews or () if r.status == "PENDING"}
     details = posting.field_details or {}
+    sources = posting.field_sources or {}
     facts = []
     for key, label in FACTS:
         review = pending.get(key)
@@ -362,11 +377,16 @@ def facts_for(posting, reviews=()):
         evidence = (
             review.evidence if review else (details.get(key) or {}).get("evidence")
         )
+        # Nobody has filled this field yet (a posting waiting for extraction). Its
+        # empty default would read as a fact ("Any degree", "Not stated"), so say so.
+        unread = review is None and key not in sources
         facts.append(
             {
                 "key": key,
                 "label": label,
-                "value": _written(key, value, posting),
+                "value": "Not read yet" if unread else _written(key, value, posting),
+                # Skills show as chips; every other fact is one line of text.
+                "items": list(value or ()) if key == "skills" and not unread else [],
                 "source": fact_source(posting, key, review),
                 "quote": evidence or "",
                 "needs_check": review is not None,
@@ -380,20 +400,20 @@ def facts_for(posting, reviews=()):
 # ---- Discover's filters -----------------------------------------------------------------
 
 # key, label, and options: (value sent, menu label, chip label, phrase in a search's name).
-# Lists are sent comma-separated; see apps/ui_preview/filters.py.
+# Lists are sent comma-separated; see apps/postings/filters.py.
 DISCOVER_MENUS = (
     (
         "citizenship",
         "Citizenship",
         (
             (
-                "NOT_SPECIFIED,WORK_AUTHORIZATION",
+                "NONE_MENTIONED,WORK_AUTHORIZED,NO_SPONSORSHIP",
                 "No citizenship requirement",
                 "No requirement",
                 "no citizenship requirement",
             ),
             (
-                "NOT_SPECIFIED,WORK_AUTHORIZATION,US_PERSON",
+                "NONE_MENTIONED,WORK_AUTHORIZED,NO_SPONSORSHIP,US_PERSON",
                 "Open to permanent residents",
                 "PR OK",
                 "open to permanent residents",
@@ -406,6 +426,7 @@ DISCOVER_MENUS = (
         (
             ("BACHELOR", "I'm working toward a bachelor's", "Bachelor's", "bachelor's"),
             ("MASTER", "I'm working toward a master's", "Master's", "master's"),
+            ("PHD", "I'm working toward a PhD", "PhD", "PhD"),
         ),
     ),
     (
@@ -426,8 +447,8 @@ def _chosen(filters, key):
 
 
 def _all_menus(start_terms):
-    terms = tuple((term, term, term, term.lower()) for term in start_terms or ())
-    return DISCOVER_MENUS + (("start_term", "Start term", terms),)
+    """The menus. Start term is a text box on Discover now (with suggestions), not a menu."""
+    return DISCOVER_MENUS
 
 
 @register.simple_tag
@@ -502,19 +523,20 @@ def countdown(posting_or_date):
     deadline = getattr(posting_or_date, "deadline", posting_or_date)
     deadline_type = getattr(posting_or_date, "deadline_type", None)
     closed = getattr(posting_or_date, "status", "OPEN") == "CLOSED"
-    if deadline is None:
-        text = (
-            "Rolling deadline" if deadline_type == "ROLLING" else "No deadline listed"
-        )
-        return {"text": text, "headline": text, "tone": "calm", "days": None}
-    days = (deadline - timezone.localdate()).days
-    if closed or days < 0:
+    days = (deadline - timezone.localdate()).days if deadline else None
+    # Closed first: most postings have no deadline, and a closed one must still say so.
+    if closed or (days is not None and days < 0):
         return {
             "text": "Closed",
             "headline": "This posting has closed",
             "tone": "closed",
             "days": days,
         }
+    if days is None:
+        text = (
+            "Rolling deadline" if deadline_type == "ROLLING" else "No deadline listed"
+        )
+        return {"text": text, "headline": text, "tone": "calm", "days": None}
     if days == 0:
         return {
             "text": "Closes today",
@@ -530,20 +552,6 @@ def countdown(posting_or_date):
 
 # ---- Links to pages ---------------------------------------------------------------------
 
-# Contract URL names (docs/contracts.md section 7) and the preview page for each one.
-# notifications:preferences isn't in section 7 yet; it's proposed in the handoff doc.
-# Delete this map when the preview app goes away.
-PREVIEW_PAGES = {
-    "home": "ui_preview:home",
-    "postings:discover": "ui_preview:discover",
-    "postings:add": "ui_preview:posting_add",
-    "boards:list": "ui_preview:boards",
-    "tracker:applications": "ui_preview:applications",
-    "tracker:tasks": "ui_preview:tasks",
-    "notifications:saved_searches": "ui_preview:saved_searches",
-    "notifications:preferences": "ui_preview:preferences",
-}
-
 
 def _reverse_first(names, args):
     for name in names:
@@ -558,16 +566,10 @@ def _reverse_first(names, args):
 
 @register.simple_tag(takes_context=True)
 def page_url(context, name, *args):
-    """Link to a page by its contract URL name, or "" if nothing serves it yet.
-
-    Real pages win. Until its owner builds a page, its preview stands in when UI_PREVIEW
-    is on (the preview banner says it's sample data); with it off, the link is "" and the
-    nav shows plain text. Preview pages link to other preview pages first, so a demo stays
-    inside the preview.
-    """
-    stand_in = PREVIEW_PAGES.get(name)
-    names = [stand_in, name] if context.get("ui_preview") else [name, stand_in]
-    return _reverse_first(names, args)
+    """Link to a page by its contract URL name (docs/contracts.md section 7), or "" if
+    nothing serves it yet; the nav and settings menu then show plain text instead of a
+    broken link (e.g. notifications:preferences until that page exists)."""
+    return _reverse_first([name], args)
 
 
 # Forms that already have a real URL to post to. An action that isn't here gets its URL
@@ -579,6 +581,17 @@ FORM_URL_NAMES = {
     "remove_member": "boards:remove",
     "mark_all_read": "notifications:mark_all_read",
     "open_notification": "notifications:open_notification",
+    "review_field": "postings:review",
+    "save_to_board": "boards:save_posting",
+    "remove_from_board": "boards:remove_posting",
+    "comment": "boards:comment",
+    "track": "tracker:track",
+    "move_application": "tracker:move_application",
+    "add_task": "tracker:add_task",
+    "toggle_task": "tracker:toggle_task",
+    "save_search": "notifications:save_search",
+    "toggle_alerts": "notifications:toggle_alerts",
+    "delete_saved_search": "notifications:delete_saved_search",
 }
 
 
@@ -586,7 +599,7 @@ FORM_URL_NAMES = {
 def form_url(context, action, *args):
     """Where a form posts: {% form_url "leave_board" board.pk as url %}.
 
-    The view's form_urls wins, so the preview can send every form to its no-op handler.
+    The view's form_urls wins (a page can point a form somewhere else).
     Otherwise it's the real URL in FORM_URL_NAMES, or "" if that doesn't exist yet.
     """
     given = (context.get("form_urls") or {}).get(action)
@@ -607,7 +620,7 @@ def main_nav(context):
     """The top bar's links. Logged out shows Discover only.
 
     The active link comes from the URL's app (request.resolver_match.app_name), or from a
-    `nav_active` context variable on pages outside those apps, like the previews.
+    `nav_active` context variable on pages outside those apps.
     """
     request = context.get("request")
     match = getattr(request, "resolver_match", None)
@@ -810,7 +823,7 @@ def notification_icon(kind):
 
 
 # Discover's list filters travel comma-separated: ?work_mode=REMOTE,HYBRID. These must match
-# how Discover reads them (apps/ui_preview/filters.py now, apps/postings/filters.py later).
+# how Discover reads them (apps/postings/filters.py).
 LIST_FILTERS = ("citizenship", "clearance", "degree_levels", "work_mode")
 
 

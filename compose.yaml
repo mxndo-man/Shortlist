@@ -1,11 +1,175 @@
+x-shortList-Django: &django
+  build: .
+  env_file: .env
+  environment: &django-env
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+    EMAIL_HOST: mailpit      # the service name works as a hostname
+    EMAIL_PORT: "1025" # this port is fine hardcoded atm, but if we advance to a real port then swithc it and change .env
+    EXTRACTOR_MODE: live
+    EXTRACTOR_URL: http://extractor:8001   # inside Compose, the service name is the hostname
+    # the student needs 30-90 seconds per posting on a CPU; the client's default is 30 s.
+    # Only background jobs call the extractor, so a long wait never blocks a page.
+    EXTRACTOR_TIMEOUT: "300"
+    # Docker is the hosted site: production mode, whatever .env says for runserver.
+    # (environment: wins over env_file:.) DJANGO_SECRET_KEY, ALLOWED_HOSTS and
+    # CSRF_TRUSTED_ORIGINS still come from .env.
+    DJANGO_DEBUG: "0"
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+# Same as above, but also waits for migrations to finish
+x-shortList-Django-app: &django-app
+  <<: *django
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
+# the workers are the only services that call the extractor, so only they wait for extraction
+# `<<:` copies the anchor's keys but a key you write yourself replaces the copied one
+# entirely, so the whole depends_on list is repeated here with the extractor added.
+x-shortList-Django-worker: &django-worker
+  <<: *django
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+    extractor:
+      condition: service_healthy
+
 services:
+  extractor:
+    image: ghcr.io/liamreeves34/shortlist-extractor:1.0.0-ml
+    restart: unless-stopped
+    environment:
+      EXTRACTOR_BACKEND: student          # rules is regex, it's fast but kinda shite lowkey. student is lora tuned model
+      CONNECTOR_MODE: live                # fetch real job boards
+      STUDENT_ADAPTER: liamreeves34/shortlist-student-lora
+      STUDENT_ADAPTER_REVISION: "16c61ded393b21b99e0ebb8ac4efac88160b7fa7"
+      STUDENT_DEVICE: cpu
+      HF_HOME: /hf-cache                  #where Hugging Face keeps its downloads
+    volumes:
+      - hf-cache:/hf-cache
+    # Published on this PC only (127.0.0.1), never the network; the workers reach it
+    # inside Docker as http://extractor:8001.
+    ports:
+      - "127.0.0.1:8001:8001"
+    # The first start downloads ~3.5 GB and loads the model which takes minutes. 
+    # This pings /healthz until it answers, so the workers start only once the model is loaded. 
+    # The image has Python but not curl, so Python does the
+    # request. start_period: failures during the first 10 minutes shouldn't count thus we set start_period.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/healthz', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 10m
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # This PC only, on 5433: a Postgres installed on Windows already holds 5432. The other
+    # containers don't use this (they reach the database as db:5432 inside Docker); it's for
+    # tools run from your machine, e.g. DATABASE_URL=postgresql://...@localhost:5433/...
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"      # this PC only
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
+  migrate:
+    <<: *django
+    # also load the 1,008 employers. load_sources only adds missing ones, so it's
+    # safe on every start. `sh -c` lets one command line run two commands in order.
+    command: sh -c "python manage.py migrate --noinput && python manage.py load_sources"
+    restart: "no"
+  app:
+    <<: *django-app
+    restart: unless-stopped
+    environment:
+      <<: *django-env      # everything the other Django services get, plus:
+      # Only the tunnel can reach the app from outside, and it says "https" in
+      # X-Forwarded-Proto, so the app may trust that header.
+      BEHIND_HTTPS_PROXY: "1"
+    # gunicorn (the image's CMD). Published on this PC only: the public way in is the tunnel.
+    ports:
+      - "127.0.0.1:8000:8000"
+    # "Healthy" once a page answers, so `start.sh up --wait` and the tunnel wait for it.
+    # ALLOWED_HOSTS must keep "localhost" for this check.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/accounts/login/', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    # makes ./data on your machine visible inside the container as /data (read-only),
+    # so the import can find the export file with all the extractions from my teacher extraction. 
+    # run: docker compose exec app python manage.py import_extractions /data/extractions.jsonl.gz
+    volumes:
+      - ./data:/data:ro
+  beat:
+    <<: *django-app
+    command: celery -A config beat --loglevel=INFO -s /tmp/celerybeat-schedule
+    restart: unless-stopped
+  worker:
+    <<: *django-worker                    # this waits for the extractor which can take a while to load the model
+    command: celery -A config worker -Q celery --loglevel=INFO -n default@%h
+    restart: unless-stopped
+  worker-bulk:
+    <<: *django-worker                    # this also waits for the extractor
+    command: celery -A config worker -Q bulk --loglevel=INFO --concurrency=2 -n bulk@%h
+    restart: unless-stopped
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025" # WEB UI  http://localhost:8025 (this PC only)
+      - "127.0.0.1:1025:1025" #where django sends mail.
+  # The public way in: a Cloudflare named tunnel. cloudflared dials *out* to Cloudflare,
+  # so no port on this PC or router is opened; visitors reach https://<your hostname>,
+  # Cloudflare passes the request down the tunnel, and cloudflared forwards it to
+  # http://app:8000 (set as the public hostname's service in the Cloudflare dashboard).
+  # Only starts with the "tunnel" profile (COMPOSE_PROFILES=tunnel in .env), so machines
+  # without a token aren't stuck with a failing container.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run
+    environment:
+      # The tunnel's token, from .env (never committed). cloudflared reads TUNNEL_TOKEN.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  hf-cache:

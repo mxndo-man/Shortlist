@@ -6,9 +6,13 @@ Needs from the page: posting, and my_boards (the user's boards; prefetch
 boardposting_set so the menu can tick the ones that hold this posting).
 Each board row posts board, posting, next to {% form_url "save_to_board" %} or
 {% form_url "remove_from_board" %}; until those URLs exist, pass them in form_urls.
-Logged out, it's a link to log in instead.
+Logged out, it's a link to log in instead. return_url (optional, from the page): where to
+come back to after saving, when that isn't the current URL (Discover's appended cards).
+With JavaScript, each form posts with htmx and the server sends back just this menu (ticked
+or not) plus a toast, so the page doesn't reload and Discover keeps its "Show more" cards.
+Without it, the form posts normally and redirects to next.
 {% endcomment %}{% boards_with posting my_boards as saved_in %}{% form_url "save_to_board" as save_url %}{% form_url "remove_from_board" as remove_url %}{% if user.is_authenticated %}
-<div class="relative z-10 {% if variant == 'button' %} w-full {% endif %}" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
+<div data-save-menu class="relative z-10 {% if variant == 'button' %} w-full {% endif %}" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
   {% if variant == "button" %}
     <button type="button" @click="open = !open" :aria-expanded="open" aria-expanded="false" aria-haspopup="true" class="{% button_class 'secondary' 'md' 'w-full' %}">
       {% if saved_in %}{% icon "bookmark-check" "size-4 text-action-ink" %}{% else %}{% icon "bookmark" "size-4" %}{% endif %}
@@ -25,22 +29,24 @@ Logged out, it's a link to log in instead.
     <p class="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">Save to a board</p>
     {% for board in my_boards %}
       {% if board in saved_in %}
-        <form method="post" action="{{ remove_url }}">
+        <form method="post" action="{{ remove_url }}" hx-post="{{ remove_url }}" hx-target="closest [data-save-menu]" hx-swap="outerHTML" hx-sync="closest [data-save-menu]:drop">
           {% csrf_token %}
+          <input type="hidden" name="variant" value="{{ variant }}">
           <input type="hidden" name="board" value="{{ board.id }}">
           <input type="hidden" name="posting" value="{{ posting.id }}">
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <input type="hidden" name="next" value="{% firstof return_url request.get_full_path %}">
           <button type="submit" role="menuitemcheckbox" aria-checked="true" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-ink hover:bg-canvas">
             <span class="inline-flex size-5 shrink-0 items-center justify-center border border-action bg-action text-on-action">{% icon "check" "size-3.5" %}</span>
             <span class="min-w-0 flex-1 truncate">{{ board.name }}</span>
           </button>
         </form>
       {% else %}
-        <form method="post" action="{{ save_url }}">
+        <form method="post" action="{{ save_url }}" hx-post="{{ save_url }}" hx-target="closest [data-save-menu]" hx-swap="outerHTML" hx-sync="closest [data-save-menu]:drop">
           {% csrf_token %}
+          <input type="hidden" name="variant" value="{{ variant }}">
           <input type="hidden" name="board" value="{{ board.id }}">
           <input type="hidden" name="posting" value="{{ posting.id }}">
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <input type="hidden" name="next" value="{% firstof return_url request.get_full_path %}">
           <button type="submit" role="menuitemcheckbox" aria-checked="false" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-ink hover:bg-canvas">
             <span class="inline-flex size-5 shrink-0 items-center justify-center bg-paper shadow-pixel"></span>
             <span class="min-w-0 flex-1 truncate">{{ board.name }}</span>

@@ -1,13 +1,17 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.core import serializers
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.models import CustomUser
 from apps.boards.models import Board, Membership
 
-from .models import Notification
+from .models import Notification, NotificationPreference, SavedSearch
 from .tasks import send_daily_digest
 
 
@@ -327,3 +331,72 @@ class FixtureLoadingSignalTests(TestCase):
 
         self.assertEqual(Membership.objects.filter(pk=901).count(), 1)
         self.assertFalse(Notification.objects.exists())
+
+
+class NotificationPreferenceModelTests(TestCase):
+    def setUp(self):
+        self.user = CustomUser.objects.create_user(
+            username="prefs-user", email="prefs@example.com"
+        )
+
+    def test_defaults_are_email_on_at_8am(self):
+        preference, created = NotificationPreference.objects.get_or_create(
+            user=self.user
+        )
+
+        self.assertTrue(created)
+        self.assertTrue(preference.email_enabled)
+        self.assertEqual(preference.digest_hour, 8)
+        self.assertEqual(self.user.notification_preference, preference)
+
+    def test_one_preference_row_per_user(self):
+        NotificationPreference.objects.create(user=self.user)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            NotificationPreference.objects.create(user=self.user)
+
+    def test_digest_hour_must_be_0_to_23(self):
+        preference = NotificationPreference(user=self.user, digest_hour=24)
+
+        with self.assertRaises(ValidationError):
+            preference.full_clean()
+
+        preference.digest_hour = 23
+        preference.full_clean()  # no error
+
+
+class SavedSearchModelTests(TestCase):
+    def setUp(self):
+        self.user = CustomUser.objects.create_user(
+            username="search-user", email="search@example.com"
+        )
+
+    def test_defaults_and_filters_round_trip(self):
+        filters = {"citizenship": ["NONE_MENTIONED"], "deadline_within_days": 30}
+        search = SavedSearch.objects.create(
+            user=self.user, name="No citizenship rules", filters=filters
+        )
+        search.refresh_from_db()
+
+        self.assertEqual(search.filters, filters)
+        self.assertTrue(search.alerts_enabled)
+        self.assertIsNone(search.last_alerted_at)
+        self.assertEqual(SavedSearch(user=self.user, name="Empty").filters, {})
+
+    def test_saved_searches_are_newest_first(self):
+        older = SavedSearch.objects.create(user=self.user, name="Older")
+        newer = SavedSearch.objects.create(user=self.user, name="Newer")
+        SavedSearch.objects.filter(pk=older.pk).update(
+            created_at=timezone.now() - timedelta(days=1)
+        )
+
+        self.assertEqual(list(self.user.saved_searches.all()), [newer, older])
+
+    def test_deleting_the_user_deletes_their_settings_and_searches(self):
+        NotificationPreference.objects.create(user=self.user)
+        SavedSearch.objects.create(user=self.user, name="Mine")
+
+        self.user.delete()
+
+        self.assertFalse(NotificationPreference.objects.exists())
+        self.assertFalse(SavedSearch.objects.exists())

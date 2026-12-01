@@ -1,4 +1,8 @@
-# Shortlist contracts (draft v0.2, Oct 18)
+# Shortlist contracts (draft v0.4, Nov 29)
+
+> **v0.4:** adding postings by hand (paste a link, paste the text, upload a PDF) is cut. A link could only be added for the three job boards the extractor already syncs, and the catalog already covers 1,008 of those employers. `Posting.added_by` and `Source.added_by` stay in the models (no migration) but nothing sets them. Section 9: this needs the team's approval in the PR.
+
+> **v0.3:** the choice values for `Posting` now match what the extractor returns. About 2,600 postings were already labeled with these values, and relabeling them would cost money, so the contract follows the extractor (sections 2.4 and 6).
 
 ## 1. Big picture & Django specifics
 
@@ -24,7 +28,7 @@ The components:
 - **Redis job queue:** a queue for slow jobs. Django moves once a job is added to the queue instead of making the user wait. Redis only *holds* jobs; it doesn't run them.
 - **Celery workers:** background programs that take jobs from the line and run them. **Beat** is Celery's clock: it adds scheduled jobs to the queue (sync every 6 hours).
 - **Extraction service:** A separate program that fetches postings from job boards and reads them with AI. It runs in its own docker container.
-- **Job boards:** Greenhouse and Lever publish free, official APIs listing each employer's open jobs. We ask for an employer's list of postings and get structured data back for each one.
+- **Job boards:** Greenhouse, Lever and Ashby publish free, official APIs listing each employer's open jobs. We ask for an employer's list of postings and get structured data back for each one.
 
 
 ---
@@ -183,7 +187,7 @@ Constraint: unique (board, user), so nobody joins the same board twice.
 | token | CharField(100) | The employer's name on that job board, from its board URL (`boards.greenhouse.io/`**`examplecorp`**) |
 | organization | CharField(200) | Display name, for example "Example Corp" |
 | enabled | BooleanField, default True | Turns syncing off without deleting |
-| added_by | FK → User, null, `SET_NULL` | Set when a user adds an employer by pasting a link |
+| added_by | FK → User, null, `SET_NULL` | Set when a user adds an employer by pasting a link. **Unused since v0.4** (adding by hand was cut) |
 | last_synced_at | DateTimeField, null | |
 | last_error | TextField, blank | The last sync error, for debugging |
 
@@ -198,12 +202,12 @@ Constraint: unique (provider, token).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| source | FK → `"ingestion.Source"`, null, `SET_NULL` | Empty for hand-added postings |
+| source | FK → `"ingestion.Source"`, null, `SET_NULL` | Empty for hand-added postings (none since v0.4) |
 | external_id | CharField(100), blank | The posting's ID on the job board |
 | source_url | URLField, blank | Link to the original posting (users apply there, never through us) |
 | source_text | TextField | The plain-text description the AI reads |
 | content_hash | CharField(71), indexed | Fingerprint of the text; detects duplicates and changes |
-| added_by | FK → User, null, `SET_NULL` | For hand-added postings; **never shown to other users** |
+| added_by | FK → User, null, `SET_NULL` | For hand-added postings; **never shown to other users**. Unused since v0.4 |
 
 *What we know about it (filled by the job board's API, the AI, or a person):*
 
@@ -212,20 +216,21 @@ Constraint: unique (provider, token).
 | title | CharField(300) | |
 | organization | CharField(200) | |
 | deadline | DateField, null | A day, not a day-and-time; most postings only give a day |
-| deadline_type | Choices: `FIXED`, `ROLLING`, `UNKNOWN`; null | `ROLLING`: reviewed as applications arrive |
+| deadline_type | Choices: `FIXED`, `ROLLING`, `NONE_MENTIONED`; null | `ROLLING`: reviewed as applications arrive |
 | start_term | CharField(50), blank | For example "Summer 2027" |
-| degree_levels | JSONField, default empty list | Any of `HS`, `ASSOCIATE`, `BACHELOR`, `MASTER`, `PHD` |
-| citizenship | Choices: `US_CITIZEN`, `US_PERSON`, `WORK_AUTHORIZATION`, `NOT_SPECIFIED`; null | |
-| clearance | Choices: `NONE_MENTIONED`, `ABLE_TO_OBTAIN`, `ACTIVE_REQUIRED`; null | Security clearance |
-| location | CharField(200), blank | |
-| work_mode | Choices: `ONSITE`, `HYBRID`, `REMOTE`, `UNSPECIFIED`; null | |
+| degree_levels | JSONField, default empty list | Any of `HIGH_SCHOOL`, `ASSOCIATE`, `BACHELOR`, `MASTER`, `PHD` |
+| citizenship | Choices: `US_CITIZEN`, `US_PERSON`, `NO_SPONSORSHIP`, `WORK_AUTHORIZED`, `NONE_MENTIONED`; null | `US_PERSON` includes permanent residents. `NO_SPONSORSHIP`: must be able to work without a visa sponsor |
+| clearance | Choices: `REQUIRED`, `ABLE_TO_OBTAIN`, `PREFERRED`, `NONE_MENTIONED`; null | Security clearance. `REQUIRED`: must already hold one |
+| location | CharField(400), blank | "City, ST" in the US, "City, Country" elsewhere, `;` between several |
+| work_mode | Choices: `ONSITE`, `HYBRID`, `REMOTE`, `NONE_MENTIONED`; null | |
 | pay_min, pay_max | DecimalField(10, 2), null | |
 | pay_period | Choices: `HOUR`, `YEAR`, `UNKNOWN`; null | |
+| pay_currency | CharField(3), blank | ISO code from the extractor, e.g. `"USD"`. Blank means not stated |
 | skills | JSONField, default empty list | |
 | field_sources | JSONField, default empty dict | Where each field's value came from (section 3) |
 | field_details | JSONField, default empty dict | **Decision pls: should we keep this?** `FieldReview` only stores the uncertain fields; this stores confidence and evidence for every AI-filled field:`{"deadline": {"confidence": 0.94, "evidence": "Applications close November 15, 2026."}}`, so the posting page can show *why* it says what it says |
 
-I allowed nulls in the choices field because null means "we haven't read this yet." `NOT_SPECIFIED` means "we read the posting, and it doesn't say." They aren't the same and Discover's filters need to tell them apart. an example of why this is important is bc if a student filtering out citizenship-restricted postings should still see `NOT_SPECIFIED` ones, but may want to hide unread ones.
+I allowed nulls in the choices field because null means "we haven't read this yet." `NONE_MENTIONED` means "we read the posting, and it doesn't say." They aren't the same and Discover's filters need to tell them apart. an example of why this is important is bc if a student filtering out citizenship-restricted postings should still see `NONE_MENTIONED` ones, but may want to hide unread ones.
 
 *Bookkeeping:*
 
@@ -237,12 +242,9 @@ I allowed nulls in the choices field because null means "we haven't read this ye
 | status | Choices: `OPEN`, `CLOSED`; default `OPEN` | `CLOSED` when the employer takes it down |
 | first_seen_at | DateTimeField | When we first saw it; used for "new posting" alerts |
 | last_seen_at, closed_at | DateTimeField, null | |
-| version | PositiveIntegerField, default 1 | Goes up by one on every edit (see below) |
 | created_at, updated_at | DateTimeField | |
 
-**`version` and edit conflicts:** postings are shared so two people might edit the same one at once. Without protection whoever saves second silently erases the first person's change. With `version` we can handle that conflict nicely, but implementation is up to u ofc.
-
-Constraint: unique (source, external_id), so a sync never adds the same job twice. Hand-added postings have no source, so `content_hash` de-duplicates them instead.
+Constraint: unique (source, external_id) when source is set and external_id is not blank, so a sync never adds the same job twice. Hand-added postings have no source, so this rule skips them and `content_hash` de-duplicates them instead.
 
 Indexes on `deadline`, `citizenship`, `clearance`, and `status`. An **index** is a lookup the database keeps so filtering on that column stays fast as postings grow.
 
@@ -262,8 +264,8 @@ Constraint: unique (board, posting).
 | --- | --- | --- |
 | posting | FK → Posting, `CASCADE` | |
 | field_name | CharField(50) | For example `"citizenship"` |
-| proposed_value | JSONField | What the AI guessed (JSON so it can hold any field's type) |
-| confidence | FloatField | 0 to 1 |
+| proposed_value | JSONField, null | What the AI guessed (JSON so it can hold any field's type). Null when the guess is "no value", e.g. no deadline |
+| confidence | FloatField, null | 0 to 1. Null for postings imported from the extractor's batch run, which flagged fields without a score |
 | evidence | TextField, blank | The sentence the guess came from |
 | status | Choices: `PENDING`, `ACCEPTED`, `EDITED`; default `PENDING` | |
 | resolved_by | FK → User, null, `SET_NULL` | |
@@ -342,7 +344,7 @@ Constraint: unique (user, dedupe_key).
 | --- | --- | --- |
 | user | FK → User, `CASCADE` | Only its owner ever sees it |
 | name | CharField(100) | |
-| filters | JSONField, default empty dict | Same keys as Discover's filters, for example `{"citizenship": ["NOT_SPECIFIED"], "deadline_within_days": 30}` |
+| filters | JSONField, default empty dict | Same keys as Discover's filters, for example `{"citizenship": ["NONE_MENTIONED"], "deadline_within_days": 30}` |
 | alerts_enabled | BooleanField, default True | Include new matches in the digest |
 | last_alerted_at | DateTimeField, null | Only postings first seen after this count as new |
 | created_at | DateTimeField, auto_now_add | |
@@ -391,7 +393,7 @@ flowchart LR
 I am building this extractor independently, but I need everyone's input because it is one of the main features of this project.
 
 it has two jobs:
-1. **Fetch:** ask Greenhouse's and Lever's public job-board APIs for an employer's internship postings.
+1. **Fetch:** ask Greenhouse's, Lever's and Ashby's public job-board APIs for an employer's internship postings.
 2. **Extract:** read a posting's description and pull out what the API doesn't provide: deadline, citizenship, clearance, degree levels, start term, skills, and hopefully pay and work modality.
 
 Django will never import the extractor's code. It talks to it over HTTP through `apps/extraction_client`, because the AI libraries are large and slow to install. Keeping them out keeps the site light, and the extractor can crash or change without taking the site down.
@@ -403,7 +405,6 @@ flowchart LR
   Beat["Scheduler (Celery Beat), every 6 h"] --> Sync["Sync job (ingestion)"]
   Sync -- "fetch_source()" --> X[("Extractor service")]
   Sync --> P["Posting rows; API fields saved with source = api"]
-  Paste["User pastes text or uploads a PDF"] --> P
   P --> Job["run_extraction job (postings)"]
   Job -- "extract(text, only the missing fields)" --> X
   Job --> Save["Save fields with source = model"]
@@ -440,7 +441,7 @@ for p in fetch_source(provider="greenhouse", token="examplecorp"):
 ```
 
 - `extract(text=... or url=..., fields=[...])`: exactly one of `text` or `url`. `fields` lists only the fields still missing.
-- `extract_file(file)` *(proposed)*: PDF upload, same result shape.
+- ~~`extract_file(file)`~~: PDF upload. Cut in v0.4.
 - **Any** failure (network, timeout, bad response) raises `ExtractionError`. The caller marks the posting `FAILED` and shows the manual form.
 
 ---
@@ -450,7 +451,7 @@ for p in fetch_source(provider="greenhouse", token="examplecorp"):
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /v1/extract` | Read `text` or a `url`; optional `fields` |
-| `POST /v1/extract/file` | PDF upload (live mid-November but the stub will support it as soon as it's done) |
+| ~~`POST /v1/extract/file`~~ | PDF upload. Cut in v0.4 |
 | `POST /v1/sources/fetch` | One employer's internship postings |
 | `GET /healthz` | Is it up? → `{"status": "ok", "backend": "rules"}` |
 
@@ -496,11 +497,11 @@ Only internships are returned: the title contains *intern*, *internship*, *co-op
 | --- | --- |
 | title, organization, location, start_term | text |
 | deadline | `YYYY-MM-DD` or null |
-| deadline_type | `FIXED`, `ROLLING`, `UNKNOWN` |
-| degree_levels | list of `HS`, `ASSOCIATE`, `BACHELOR`, `MASTER`, `PHD` |
-| citizenship | `US_CITIZEN`, `US_PERSON`, `WORK_AUTHORIZATION`, `NOT_SPECIFIED` |
-| clearance | `NONE_MENTIONED`, `ABLE_TO_OBTAIN`, `ACTIVE_REQUIRED` |
-| work_mode | `ONSITE`, `HYBRID`, `REMOTE`, `UNSPECIFIED` |
+| deadline_type | `FIXED`, `ROLLING`, `NONE_MENTIONED` |
+| degree_levels | list of `HIGH_SCHOOL`, `ASSOCIATE`, `BACHELOR`, `MASTER`, `PHD` |
+| citizenship | `US_CITIZEN`, `US_PERSON`, `NO_SPONSORSHIP`, `WORK_AUTHORIZED`, `NONE_MENTIONED` |
+| clearance | `REQUIRED`, `ABLE_TO_OBTAIN`, `PREFERRED`, `NONE_MENTIONED` |
+| work_mode | `ONSITE`, `HYBRID`, `REMOTE`, `NONE_MENTIONED` |
 | pay | `{min, max, period: HOUR / YEAR / UNKNOWN, currency}` |
 | skills | list of text |
 
@@ -528,7 +529,7 @@ A **URL name** lets templates link with `{% url 'postings:detail' posting.id %}`
 | `accounts:profile` | `/accounts/profile/` | Azaelp2005 | Profile and settings |
 | `postings:discover` | `/postings/` | Armando | Discover feed |
 | `postings:detail` | `/postings/<id>/` | Armando | One posting |
-| `postings:add` | `/postings/add/` | Armando | Add by hand |
+| ~~`postings:add`~~ | — | — | Cut in v0.4 (add by hand) |
 | `postings:review` | `/postings/<id>/review/` | Armando | Review flagged fields |
 | `boards:list` | `/boards/` | Armando | My boards |
 | `boards:detail` | `/boards/<id>/` | Armando | One board |

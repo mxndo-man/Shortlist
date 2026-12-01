@@ -27,7 +27,6 @@ The extraction is what makes Shortlist different. It reads each posting and pull
 ## Operating Context
 
 - **Discover:** a shared catalog synced from Greenhouse and Lever job boards every 6 hours, filtered by citizenship, clearance, degree level, work mode, deadline, pay, and keyword; sorted by deadline; closed postings badged.
-- **Add by hand:** paste a posting's text or upload a PDF for employers without a supported job board.
 - **Review queue:** uncertain fields shown with their evidence; accept or edit. A person's correction is never overwritten.
 - **Boards:** create a board, invite friends with a join code, save postings, comment privately. Owner and member roles.
 - **Tracker:** one application per posting moving through saved → applying → applied → interview → offer, or ending as rejected or withdrawn; tasks with due dates, optionally tied to an application.
@@ -38,7 +37,7 @@ The extraction is what makes Shortlist different. It reads each posting and pull
 ## Capabilities and Constraints
 
 - Django server-rendered templates with Tailwind (`django-tailwind-cli`), Alpine.js, and htmx. PostgreSQL, Celery + Redis for background work, and a separate FastAPI extraction service reached only through `apps/extraction_client`.
-- **Status as of Deliverable 2 (Nov 14, 2026):** accounts and boards work for real; every other page is a clickable prototype on sample data at `/preview/`. The current state per feature is in `docs/user_stories.md`.
+- **Status (Nov 29, 2026):** every page works on real data and the site is live at https://shortlistinternships.com; the daily digest email is being finished (#26). The current state per feature is in `docs/user_stories.md`.
 - Templates in `templates/` are the real pages; data shapes follow `docs/contracts.md`, and `docs/frontend-handoff.md` explains how views plug in. Links use `get_absolute_url()`, forms use `{% form_url %}`.
 - Each owner builds inside their own apps. Shared files (`base.html`, `config/settings.py`, `pyproject.toml`, `uv.lock`, CI) change only through a PR all three teammates approve.
 - The repo and its `docs/` GitHub Pages site are public. Nothing private goes in code, docs, issues, PRs, or commits.
@@ -49,8 +48,8 @@ The extraction is what makes Shortlist different. It reads each posting and pull
 
 - User stories with acceptance criteria: `docs/user_stories.md`.
 - Wireframes: `docs/wireframes/` and the Figma wireframe and prototype files linked in `README.md`.
-- Sample data for every prototype page: `apps/ui_preview/fake_data.py`.
-- **Absent, so never fabricate:** user interview findings (dropped), testimonials, usage numbers, partner employers, accuracy figures for the AI reading, and deployment or production claims.
+- Made-up sample data for the landing page: `apps/ui/landing_samples.py` (the `/preview/` prototype pages were removed once every page had a real view).
+- **Absent, so never fabricate:** user interview findings (dropped), testimonials, usage numbers and partner employers. AI accuracy may only be quoted from the extractor's `eval/results.md`, with its intervals and caveats (see `README.md`); deployment facts only as they are (one PC behind a Cloudflare tunnel during grading).
 
 ## Product Principles
 

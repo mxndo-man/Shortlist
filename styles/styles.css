@@ -200,6 +200,16 @@
   }
 }
 
+/* Switching light/dark changes every colour at once. Buttons with a colour transition could
+   get stuck halfway (dark-mode text on a light button), so the toggle in base.html turns all
+   transitions off for the two frames the switch takes. */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
 /* ---- Small helpers built from the tokens ---------------------------------------------------- */
 
 /* Pixel-face readout: IDs, dates, codes, timers, small labels. */
