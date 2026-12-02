@@ -1,4 +1,4 @@
-# synced from shortlist-extractor v0.1.0 client/
+# synced from shortlist-extractor v0.5.1 client/
 
 import os
 
@@ -7,7 +7,9 @@ import httpx
 from .models import ExtractionResult, FetchedPosting, FieldValue
 from .stub_data import STUB_FIELDS, stub_postings
 
-TIMEOUT_SECONDS = 30.0
+# Seconds to wait for the extractor. Background jobs can wait longer for the CPU student:
+# set EXTRACTOR_TIMEOUT (compose.yaml uses 300).
+TIMEOUT_SECONDS = float(os.environ.get("EXTRACTOR_TIMEOUT", "30"))
 
 
 class ExtractionError(Exception):
@@ -27,6 +29,9 @@ def extract(
     text: str | None = None,
     url: str | None = None,
     fields: list[str] | None = None,
+    title: str | None = None,
+    organization: str | None = None,
+    location: str | None = None,
     http: httpx.Client | None = None,
 ) -> ExtractionResult:
     # Extract fields from posting text (or a supported job board URL).
@@ -39,7 +44,11 @@ def extract(
             model_version="stub-1",
             fields={name: FieldValue(**STUB_FIELDS[name]) for name in wanted},
         )
-    data = _post("/v1/extract", {"text": text, "url": url, "fields": fields}, http)
+    payload = {"text": text, "url": url, "fields": fields}
+    # Send the job board's header with stored text, so the model sees header + body
+    if title is not None:
+        payload |= {"title": title, "organization": organization, "location": location}
+    data = _post("/v1/extract", payload, http)
     return ExtractionResult.from_json(data)
 
 

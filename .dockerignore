@@ -21,3 +21,13 @@ celerybeat-schedule*
 
 # Tailwind CLI binary that django-tailwind-cli downloads on first build
 .django_tailwind_cli/
+
+# Mounted at runtime (compose.yaml), not copied into the image
+data/
+
+# Private, per-machine notes never go into an image
+.notes/
+*.local.md
+
+# collectstatic output; the image builds its own
+staticfiles/

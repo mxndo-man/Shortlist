@@ -2,7 +2,8 @@
 One task with its checkbox.
   {% include "tracker/partials/task_row.html" with task=task %}
   {% include "tracker/partials/task_row.html" with task=task boxed=True %}   (in a grid)
-Reads task: id, title, due_at, done, and application.posting.organization if it has one.
+Reads task: id, title, due_at, done, get_absolute_url (its edit page), and
+application.posting.organization if it has one.
 Ticking it posts task, done (1 or 0: the new value), next to {% form_url "toggle_task" %}.
 {% endcomment %}{% task_due task as due %}{% form_url "toggle_task" as toggle_url %}<li id="task-{{ task.id }}" class="scroll-mt-24">
   <form method="post" action="{{ toggle_url }}" x-data class="flex items-start gap-3 px-3 py-2.5 {% if boxed %}bg-canvas{% else %}hover:bg-canvas{% endif %}">
@@ -16,5 +17,6 @@ Ticking it posts task, done (1 or 0: the new value), next to {% form_url "toggle
       <span class="mt-0.5 block text-xs {% if due.urgent %} text-alert-ink {% else %} text-ink-muted {% endif %}">{% if task.application %}{{ task.application.posting.organization }} · {% endif %}{{ due.text }}</span>
     </label>
     <button type="submit" class="sr-only focus:not-sr-only {% button_class 'ghost' 'sm' %}">{% if task.done %}Mark not done{% else %}Mark done{% endif %}</button>
+    <a href="{{ task.get_absolute_url }}" class="-my-1 inline-flex size-8 shrink-0 items-center justify-center text-ink-muted hover:bg-sunk hover:text-ink">{% icon "pencil" "size-4" %}<span class="sr-only">Edit {{ task.title }}</span></a>
   </form>
 </li>

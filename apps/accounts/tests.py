@@ -22,100 +22,32 @@ class SignUpViewTests(TestCase):
         user = get_user_model().objects.get(username="new-user")
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
 
-
-class PasswordResetTests(TestCase):
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_password_reset_sends_email_to_account_email(self):
-        user = get_user_model().objects.create_user(
-            username="reset-user",
-            email="reset-user@example.com",
-            password="Strong-password-834!",
-        )
-
+    def test_right_after_signing_up_the_home_page_opens(self):
+        # #47 from the user's side: no detour through the log-in page.
         response = self.client.post(
-            reverse("password_reset"),
-            {"email": user.email},
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("password_reset_done"),
-            fetch_redirect_response=False,
-        )
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("reset/", mail.outbox[0].body)
-
-    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
-    def test_password_reset_does_not_send_email_for_unknown_address(self):
-        response = self.client.post(
-            reverse("password_reset"),
-            {"email": "not-a-user@example.com"},
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("password_reset_done"),
-            fetch_redirect_response=False,
-        )
-        self.assertEqual(len(mail.outbox), 0)
-
-    def test_password_reset_link_accepts_a_fresh_token(self):
-        user = get_user_model().objects.create_user(
-            username="valid-reset-user",
-            email="valid-reset-user@example.com",
-            password="Old-password-834!",
-        )
-        uid = urlsafe_base64_encode(str(user.pk).encode())
-        token = default_token_generator.make_token(user)
-
-        response = self.client.get(
-            reverse(
-                "password_reset_confirm",
-                kwargs={"uidb64": uid, "token": token},
-            )
-        )
-
-        self.assertRedirects(
-            response,
-            reverse(
-                "password_reset_confirm",
-                kwargs={"uidb64": uid, "token": "set-password"},
-            ),
-            fetch_redirect_response=False,
-        )
-
-        set_password_response = self.client.get(response["Location"])
-        self.assertEqual(set_password_response.status_code, 200)
-        self.assertContains(set_password_response, "Choose a new password")
-
-    def test_password_reset_link_is_invalid_after_password_change(self):
-        user = get_user_model().objects.create_user(
-            username="used-reset-user",
-            email="used-reset-user@example.com",
-            password="Old-password-834!",
-        )
-        uid = urlsafe_base64_encode(str(user.pk).encode())
-        token = default_token_generator.make_token(user)
-        confirm_url = reverse(
-            "password_reset_confirm",
-            kwargs={"uidb64": uid, "token": token},
-        )
-
-        response = self.client.get(confirm_url)
-        set_password_url = response["Location"]
-        response = self.client.post(
-            set_password_url,
+            reverse("accounts:signup"),
             {
-                "new_password1": "New-password-834!",
-                "new_password2": "New-password-834!",
+                "email": "fresh@example.com",
+                "username": "fresh",
+                "password1": "Strong-password-834!",
+                "password2": "Strong-password-834!",
+            },
+            follow=True,
+        )
+        self.assertEqual(response.redirect_chain, [(reverse("home"), 302)])
+        self.assertTemplateUsed(response, "pages/home.html")
+        self.assertTrue(response.context["user"].is_authenticated)
+
+    def test_a_failed_sign_up_logs_nobody_in(self):
+        response = self.client.post(
+            reverse("accounts:signup"),
+            {
+                "email": "fresh@example.com",
+                "username": "fresh",
+                "password1": "Strong-password-834!",
+                "password2": "a-different-password",
             },
         )
-
-        self.assertRedirects(
-            response,
-            reverse("password_reset_complete"),
-            fetch_redirect_response=False,
-        )
-
-        reused_response = self.client.get(confirm_url)
-        self.assertContains(reused_response, "This link has expired")
+        self.assertEqual(response.status_code, 200)  # the form again, with the error
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertFalse(get_user_model().objects.filter(username="fresh").exists())

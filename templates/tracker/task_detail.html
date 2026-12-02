@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}{{ task.title }} · Tasks · Shortlist{% endblock %}
+
+{% block content %}
+{% comment %}
+One task (tracker:task_detail). Only its owner gets here. The view passes:
+  task  the Task, with application__posting
+  form  TaskForm (apps/tracker/forms.py): title, due_at, application (only the user's
+        own applications are offered), done. It posts to the page itself.
+Delete posts to tracker:delete_task <id>.
+{% endcomment %}
+{% page_url "tracker:tasks" as tasks_url %}
+<div class="mx-auto w-full max-w-md px-4 py-8 sm:py-12">
+  {% include "components/back_link.html" with href=tasks_url label="Tasks" only %}
+  <h1 class="mt-6 text-h1 font-semibold text-ink">Edit task</h1>
+  {% if task.application %}
+    <p class="mt-2 text-base text-ink-soft">For <a href="{{ task.application.get_absolute_url }}" class="font-semibold text-action-ink hover:underline">{{ task.application.posting.title }}</a> · {{ task.application.posting.organization }}</p>
+  {% endif %}
+
+  <form method="post" novalidate class="mt-6 space-y-5 bg-paper p-6 shadow-pixel">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      {% include "components/banner.html" with tone="alert" title=error only %}
+    {% endfor %}
+    {% include "components/field.html" with field=form.title no_hint=True %}
+    {% include "components/field.html" with field=form.due_at no_hint=True %}
+    {% include "components/field.html" with field=form.application optional=True no_hint=True %}
+    {% include "components/field.html" with field=form.done no_hint=True %}
+    <div class="flex justify-end gap-2">
+      {% if tasks_url %}<a href="{{ tasks_url }}" class="{% button_class 'ghost' %}">Cancel</a>{% endif %}
+      <button type="submit" class="{% button_class 'primary' %}">Save</button>
+    </div>
+  </form>
+
+  <form method="post" action="{% url 'tracker:delete_task' task.pk %}" class="mt-6 flex justify-end" x-data @submit="if (!confirm('Delete this task?')) $event.preventDefault()">
+    {% csrf_token %}
+    <button type="submit" class="{% button_class 'ghost' 'sm' 'text-alert-ink' %}">{% icon "trash-2" "size-4" %}Delete task</button>
+  </form>
+</div>
+{% endblock %}

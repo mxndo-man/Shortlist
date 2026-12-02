@@ -2,19 +2,26 @@
 One "Key facts" tile on the posting page.
   {% facts_for posting reviews as facts %}
   {% for fact in facts %}{% include "postings/partials/fact_tile.html" %}{% endfor %}
-fact: one dict from {% facts_for %}. A fact with a pending FieldReview gets two forms,
+fact: one dict from {% facts_for %}. Skills (fact.items) show as chips across the full width.
+A fact with a pending FieldReview gets two forms,
 both posting to form_urls.review_field:
   Looks right: review, status=ACCEPTED, next
   Fix it:      review, status=EDITED, next, and the corrected value as `value`
                (pay sends pay_min, pay_max and pay_period instead; degree sends one
-               `value` per ticked level)
-{% endcomment %}<div id="fact-{{ fact.key }}" class="p-4 {% if fact.needs_check %}bg-gold-soft ring-2 ring-inset ring-gold-lo{% else %}bg-canvas{% endif %}" x-data="{ editing: false }">
+               `value` per ticked level; skills send one `value`, one skill per line)
+{% endcomment %}<div id="fact-{{ fact.key }}" class="p-4 {% if fact.key == 'skills' %}sm:col-span-2 {% endif %}{% if fact.needs_check %}bg-gold-soft ring-2 ring-inset ring-gold-lo{% else %}bg-canvas{% endif %}" x-data="{ editing: false }">
   <dt class="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
     {{ fact.label }}
     {% if fact.needs_check %}<span class="inline-flex items-center gap-1 normal-case tracking-normal text-gold-ink">{% icon "triangle-alert" "size-3.5" %}Needs a check</span>{% endif %}
   </dt>
   <dd class="mt-1.5">
-    <p class="text-base font-semibold text-ink" x-show="!editing">{{ fact.value }}</p>
+    {% if fact.items %}
+      <ul class="flex flex-wrap gap-1.5" x-show="!editing" aria-label="{{ fact.label }}">
+        {% for item in fact.items %}<li>{% include "components/chip.html" with tone="neutral" label=item only %}</li>{% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-base font-semibold text-ink" x-show="!editing">{{ fact.value }}</p>
+    {% endif %}
 
     {% if fact.needs_check and user.is_authenticated %}
       <form method="post" action="{% form_url "review_field" %}" class="space-y-2" x-show="editing" x-cloak>
@@ -42,6 +49,9 @@ both posting to form_urls.review_field:
               {% for value, label in fact.choices %}<option value="{{ value }}"{% if value == fact.initial.period %} selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
           </fieldset>
+        {% elif fact.input == "lines" %}
+          <label for="fix-{{ fact.key }}" class="sr-only">Correct the {{ fact.label|lower }}, one per line</label>
+          <textarea id="fix-{{ fact.key }}" name="value" rows="5" placeholder="One per line" class="w-full resize-y border border-line-strong bg-paper px-3.5 py-2 text-sm text-ink transition focus:border-action focus:outline-none focus:ring-3 focus:ring-action/20">{{ fact.initial }}</textarea>
         {% elif fact.input == "checkboxes" %}
           <fieldset class="space-y-1">
             <legend class="sr-only">Correct the degree levels</legend>

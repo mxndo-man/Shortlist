@@ -7,12 +7,16 @@
 {% comment %}
 Discover (postings:discover). The view passes:
   page_obj     a page of postings (Paginator(postings, 6).get_page(...))
-  filters      the parsed filters (see apps/ui_preview/filters.py for the keys)
+  filters      the parsed filters (see apps/postings/filters.py for the keys)
   sort         "closing", "newest" or "pay"
-  start_terms  the start terms in the data, for the Start term menu
+  start_terms  the valid start terms in the data: suggestions for the Start term box
+  start_term_input, start_term_error   what was typed, and why it was refused (or "")
   total_count, employer_count, last_synced_at   for the line under the heading
   search_saved True if the user already saved these filters
+  appending    True when htmx asked for the next page ("Show more"), so no Back link
   my_boards, form_urls.save_search (and the save menu's form_urls)
+"Show more" is a normal link to the next page; with JavaScript, htmx fetches that page
+instead, appends its cards to #results and swaps in its #more-results (the next button).
 {% endcomment %}
 {% page_url "postings:add" as add_url %}
 {% discover_menus filters start_terms as menus %}
@@ -38,10 +42,13 @@ Discover (postings:discover). The view passes:
       <label class="relative flex-1">
         <span class="sr-only">Search internships</span>
         {% icon "search" "pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-muted" %}
-        <input type="search" name="q" value="{{ filters.q }}" placeholder="Search by role, company or city" class="h-12 w-full border border-line-strong bg-paper pl-11 pr-4 text-base text-ink transition placeholder:text-ink-muted focus:border-action focus:outline-none focus:ring-3 focus:ring-action/20">
+        <input type="search" name="q" value="{{ filters.q }}" placeholder="Search by role, company, city or skill" class="h-12 w-full border border-line-strong bg-paper pl-11 pr-4 text-base text-ink transition placeholder:text-ink-muted focus:border-action focus:outline-none focus:ring-3 focus:ring-action/20">
       </label>
       {% if not user.is_authenticated %}
         <a href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" class="{% button_class 'ghost' 'md' 'h-12' %}">{% icon "bookmark" "size-4" %}Save this search</a>
+      {% elif start_term_error %}
+        {# The refused term isn't in the filters, so saving now would save a different search. #}
+        <button type="button" disabled title="Fix the start term first" class="{% button_class 'ghost' 'md' 'h-12' %}">{% icon "bookmark" "size-4" %}Fix the start term to save</button>
       {% elif search_saved %}
         <button type="button" disabled class="{% button_class 'ghost' 'md' 'h-12' %}">{% icon "check" "size-4 text-good-ink" %}Search saved</button>
       {% else %}
@@ -68,9 +75,17 @@ Discover (postings:discover). The view passes:
         {% if filters.paid %}{% icon "check" "size-4" %}{% endif %}Paid
       </label>
       {% for menu in menus %}{% if menu.options %}{% include "postings/partials/filter_menu.html" %}{% endif %}{% endfor %}
+      {# Start term: type it (suggestions from the data). Changing it submits the form; the #}
+      {# server checks it's a season and a year in range, and says so if it isn't. #}
+      <label class="inline-flex h-9 items-center">
+        <span class="sr-only">Start term</span>
+        <input type="text" name="start_term" value="{{ start_term_input }}" list="start-terms" placeholder="Start term, e.g. Summer 2027" autocomplete="off" maxlength="40" @input="if ([...$el.list.options].some((o) => o.value === $el.value)) $el.form.requestSubmit()"{% if start_term_error %} aria-invalid="true" aria-describedby="start-term-error"{% endif %} class="h-9 w-56 border bg-paper px-3 text-sm text-ink transition placeholder:text-ink-muted focus:border-action focus:outline-none focus:ring-3 focus:ring-action/20 {% if start_term_error %}border-alert-ink{% elif filters.start_term %}border-action bg-action-soft text-action-ink{% else %}border-line{% endif %}">
+      </label>
+      <datalist id="start-terms">{% for term in start_terms %}<option value="{{ term }}"></option>{% endfor %}</datalist>
       {% if active_count or filters.q %}<a href="?applied=1" class="px-2 py-2 text-sm font-semibold text-action-ink hover:underline">Clear all</a>{% endif %}
       <noscript><button type="submit" class="{% button_class 'secondary' 'sm' %}">Apply filters</button></noscript>
     </div>
+    {% if start_term_error %}<p id="start-term-error" role="alert" class="mt-2 text-sm font-medium text-alert-ink">{{ start_term_error }}</p>{% endif %}
 
     <div class="mt-8 flex items-center justify-between gap-4">
       <p class="text-sm font-medium text-ink-soft" aria-live="polite">{{ page_obj.paginator.count }} {% if page_obj.paginator.count == 1 %}internship matches{% else %}internships match{% endif %}</p>
@@ -88,7 +103,7 @@ Discover (postings:discover). The view passes:
     </div>
   </form>
 
-  {% if user.is_authenticated and not search_saved %}
+  {% if user.is_authenticated and not search_saved and not start_term_error %}
     <form id="save-search" method="post" action="{% form_url "save_search" %}">
       {% csrf_token %}
       <input type="hidden" name="name" value="{{ search_name }}">
@@ -98,17 +113,44 @@ Discover (postings:discover). The view passes:
   {% endif %}
 
   {% if page_obj.paginator.count %}
-    <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div id="results" data-total="{{ page_obj.paginator.count }}" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
       {% for posting in page_obj %}{% include "postings/partials/card.html" %}{% endfor %}
     </div>
-    {% if page_obj.has_other_pages %}
-      <nav aria-label="More results" class="mt-8 flex justify-center gap-3">
-        {% if page_obj.has_previous %}<a href="{% querystring page=page_obj.previous_page_number %}" class="{% button_class 'ghost' %}">Back</a>{% endif %}
-        {% if page_obj.has_next %}<a href="{% querystring page=page_obj.next_page_number %}" class="{% button_class 'secondary' %}">Show more</a>{% endif %}
-      </nav>
-    {% endif %}
+    <nav id="more-results" aria-label="More results" class="mt-8 flex justify-center gap-3">
+      {% if page_obj.has_previous and not appending %}<a href="{% querystring page=page_obj.previous_page_number %}" class="{% button_class 'ghost' %}">Back</a>{% endif %}
+      {% if page_obj.has_next %}
+        {% querystring page=page_obj.next_page_number as next_url %}
+        <a id="show-more" href="{{ next_url }}" hx-get="{{ next_url }}" hx-select="#results > *" hx-target="#results" hx-swap="beforeend" hx-select-oob="#more-results" class="{% button_class 'secondary' %}">Show more<span class="htmx-indicator" aria-hidden="true">…</span></a>
+      {% endif %}
+    </nav>
+    {# Screen readers hear "Showing 12 of 2,732" after each Show more (filled in below). #}
+    <p id="results-status" class="sr-only" aria-live="polite"></p>
   {% else %}
     {% include "components/empty_state.html" with title="No internships match" body="Try removing a filter or searching for something broader." action_label="Clear all filters" action_href="?applied=1" action_kind="secondary" class="mt-4" only %}
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // "Show more" replaces its own button, so without this, keyboard focus would fall back
+  // to the top of the page. Remember how many cards were showing, then move focus to the
+  // first new card's link and say how many are showing now.
+  document.body.addEventListener("htmx:beforeRequest", (event) => {
+    const results = document.getElementById("results");
+    if (results && event.target.id === "show-more") {
+      results.dataset.shown = results.children.length;
+    }
+  });
+  document.body.addEventListener("htmx:afterSettle", () => {
+    const results = document.getElementById("results");
+    if (!results || results.dataset.shown === undefined) return;
+    const first = results.children[Number(results.dataset.shown)];
+    delete results.dataset.shown;
+    first?.querySelector("a")?.focus();
+    const total = Number(results.dataset.total).toLocaleString();
+    document.getElementById("results-status").textContent =
+      `Showing ${results.children.length} of ${total}`;
+  });
+</script>
 {% endblock %}

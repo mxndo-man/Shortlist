@@ -1,8 +1,8 @@
 """Tests for the shared UI: the project pages, base.html, the ui helpers, and the contract
 between the templates and the real models.
 
-config/urls.py reads UI_PREVIEW and DEBUG once, when it's imported, so these tests load
-fresh copies of it under each setting (see urlconf()).
+config/urls.py reads DEBUG once, when it's imported, so these tests load fresh copies of
+it under each setting (see urlconf()).
 """
 
 import importlib.util
@@ -35,8 +35,8 @@ def urlconf(name, **flags):
     return name
 
 
-DEV = urlconf("tests_urls_dev", UI_PREVIEW=True, DEBUG=True)
-LIVE = urlconf("tests_urls_live", UI_PREVIEW=False, DEBUG=False)
+DEV = urlconf("tests_urls_dev", DEBUG=True)
+LIVE = urlconf("tests_urls_live", DEBUG=False)
 
 
 def status_of(response):
@@ -69,6 +69,22 @@ class ProjectPagesTests(TestCase):
         self.assertTemplateUsed(response, "pages/landing.html")
         self.assertContains(response, "Sign up")
 
+    def test_landing_never_shows_real_postings_or_boards(self):
+        # The landing page is an illustration: its extraction demo is written prose with
+        # the sample quotes spliced in, so real employers must never appear in it.
+        from apps.boards.models import Board, Membership
+        from apps.postings.models import Posting
+
+        Posting.objects.create(
+            title="Real Intern", organization="Real Employer Inc", source_text="x"
+        )
+        owner = make_user()
+        board = Board.objects.create(name="Secret board", created_by=owner)
+        Membership.objects.create(board=board, user=owner, role="OWNER")
+        response = self.client.get("/")
+        self.assertNotContains(response, "Real Employer Inc")
+        self.assertNotContains(response, "Secret board")
+
     def test_landing_sends_logged_in_users_home(self):
         self.client.force_login(make_user())
         self.assertRedirects(self.client.get("/"), "/home/")
@@ -81,7 +97,8 @@ class ProjectPagesTests(TestCase):
         self.client.force_login(make_user())
         response = self.client.get("/home/")
         self.assertEqual(status_of(response), 200)
-        self.assertContains(response, "Welcome, Ana")
+        self.assertTemplateUsed(response, "pages/home.html")
+        self.assertContains(response, ", Ana</h1>")  # "Good morning, Ana"
 
     def test_base_logged_out(self):
         response = self.client.get("/accounts/login/")
@@ -97,24 +114,31 @@ class ProjectPagesTests(TestCase):
         # Log out is a POST form, never a link.
         self.assertContains(response, 'action="/accounts/logout/"')
 
-    def test_with_the_preview_off_real_pages_never_link_into_it(self):
+    def test_real_pages_never_link_into_a_preview(self):
+        # The /preview/ pages were deleted; nothing may still point at them.
         self.client.force_login(make_user())
-        response = self.client.get("/accounts/profile/")
-        self.assertNotContains(response, "/preview/")
-        self.assertNotContains(response, "Preview:")
+        for url in (
+            "/accounts/profile/",
+            "/home/",
+            "/postings/",
+            "/tracker/applications/",
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertNotContains(response, "/preview/")
+                self.assertNotContains(response, "Preview:")
+        self.assertEqual(status_of(self.client.get("/preview/")), 404)
 
-    @override_settings(ROOT_URLCONF=DEV)
-    def test_with_the_preview_on_every_nav_link_works(self):
-        # Discover, Boards and Tracker have no real views yet. With UI_PREVIEW on they must
-        # still be links (to their previews), not plain text.
+    def test_every_nav_link_is_a_real_page(self):
         self.client.force_login(make_user())
-        response = self.client.get("/accounts/profile/")
-        page = body_of(response)
-        for label in ("Discover", "Boards", "Tracker"):
+        page = body_of(self.client.get("/accounts/profile/"))
+        for label, url in (
+            ("Discover", "/postings/"),
+            ("Boards", "/boards/"),
+            ("Tracker", "/tracker/applications/"),
+        ):
             with self.subTest(label=label):
-                self.assertRegex(page, rf'<a href="/[^"]+"[^>]*>\s*{label}\s')
-        # The real page itself isn't a preview, so no preview banner.
-        self.assertNotContains(response, "Preview:")
+                self.assertRegex(page, rf'<a href="{url}"[^>]*>\s*{label}\s')
 
     def test_styleguide_is_off_without_debug(self):
         self.assertEqual(status_of(self.client.get("/styleguide/")), 404)
@@ -127,29 +151,6 @@ class ProjectPagesTests(TestCase):
 
 
 class LinkHelperTests(TestCase):
-    @override_settings(ROOT_URLCONF=DEV)
-    def test_page_url_on_a_preview_page_uses_the_stand_in(self):
-        self.assertEqual(
-            ui.page_url({"ui_preview": True}, "boards:list"), "/preview/boards/"
-        )
-
-    @override_settings(ROOT_URLCONF=DEV)
-    def test_page_url_on_a_real_page_falls_back_to_the_preview(self):
-        with mock.patch.dict(ui.PREVIEW_PAGES, {"not_built:page": "ui_preview:boards"}):
-            self.assertEqual(ui.page_url({}, "not_built:page"), "/preview/boards/")
-
-    @override_settings(ROOT_URLCONF=DEV)
-    def test_page_url_prefers_the_real_page_to_its_preview(self):
-        with mock.patch.dict(
-            ui.PREVIEW_PAGES, {"accounts:profile": "ui_preview:boards"}
-        ):
-            self.assertEqual(ui.page_url({}, "accounts:profile"), "/accounts/profile/")
-
-    @override_settings(ROOT_URLCONF=LIVE)
-    def test_page_url_with_the_preview_off_is_empty_for_unbuilt_pages(self):
-        with mock.patch.dict(ui.PREVIEW_PAGES, {"not_built:page": "ui_preview:boards"}):
-            self.assertEqual(ui.page_url({}, "not_built:page"), "")
-
     def test_page_url_finds_real_pages(self):
         self.assertEqual(ui.page_url({}, "accounts:profile"), "/accounts/profile/")
         self.assertEqual(ui.page_url({}, "no_such:page"), "")
@@ -190,12 +191,46 @@ class PostingHelperTests(TestCase):
         rolling = SimpleNamespace(deadline=None, deadline_type="ROLLING", status="OPEN")
         self.assertEqual(ui.countdown(rolling)["text"], "Rolling deadline")
 
+    def test_countdown_says_closed_even_without_a_deadline(self):
+        # Most postings have no deadline; a closed one must not show "Apply".
+        closed = SimpleNamespace(deadline=None, deadline_type=None, status="CLOSED")
+        self.assertEqual(ui.countdown(closed)["tone"], "closed")
+
+    def test_landing_samples_have_their_facts_read(self):
+        from apps.ui import landing_samples
+
+        posting = landing_samples.samples()["sample_postings"][0]
+        facts = {fact["key"]: fact for fact in ui.facts_for(posting)}
+        self.assertEqual(facts["skills"]["items"], list(posting.skills))
+        self.assertEqual(facts["citizenship"]["source"], "Extracted")
+
+    def test_facts_not_filled_yet_say_not_read_yet(self):
+        posting = SimpleNamespace(
+            deadline=None, deadline_type=None, pay_min=None, pay_max=None,
+            pay_period=None, citizenship=None, clearance=None, degree_levels=[],
+            work_mode=None, start_term="", location="", source=None,
+            field_sources={"location": "model"}, field_details={},
+        )  # fmt: skip
+        facts = {fact["key"]: fact["value"] for fact in ui.facts_for(posting)}
+        self.assertEqual(facts["degree_levels"], "Not read yet")  # not "Any degree"
+        self.assertEqual(facts["deadline"], "Not read yet")
+        self.assertEqual(facts["location"], "Not stated")  # read, and not stated
+
     def test_chips_leave_out_fields_not_read_yet(self):
         posting = SimpleNamespace(
             pay_min=None, pay_max=None, pay_period=None, clearance=None, citizenship=None,
             degree_levels=[], extraction_status="PENDING",
         )  # fmt: skip
         self.assertEqual(ui.posting_chips(posting), [])
+
+    def test_fact_source_never_shows_the_uncalibrated_score(self):
+        posting = SimpleNamespace(
+            field_sources={"clearance": "model"},
+            field_details={"clearance": {"confidence": 0.94, "evidence": None}},
+        )
+        scored = SimpleNamespace(confidence=0.94)
+        self.assertEqual(ui.fact_source(posting, "deadline", scored), "Extracted")
+        self.assertEqual(ui.fact_source(posting, "clearance"), "Extracted")
 
 
 def related(*rows):
@@ -231,7 +266,9 @@ class BoardHelperTests(TestCase):
 
 class TrackerHelperTests(TestCase):
     def application(self, status, **fields):
-        posting = SimpleNamespace(deadline=None, deadline_type="UNKNOWN", status="OPEN")
+        posting = SimpleNamespace(
+            deadline=None, deadline_type="NONE_MENTIONED", status="OPEN"
+        )
         values = {"posting": posting, "applied_on": None, "next_step_at": None,
                   "updated_at": timezone.now(), "task_set": related()}  # fmt: skip
         return SimpleNamespace(status=status, **{**values, **fields})

@@ -15,7 +15,7 @@
         {% include "components/banner.html" with tone="alert" title=form.non_field_errors.0 only %}
       {% endif %}
       {% include "components/field.html" with field=form.email label="Email" placeholder="you@school.edu" autocomplete="email" %}
-      {% include "components/field.html" with field=form.username placeholder="liamr" hint="Letters, numbers and . + - _ only." %}
+      {% include "components/field.html" with field=form.username placeholder="username" hint="Letters, numbers and . + - _ only." %}
       {% include "components/field.html" with field=form.password1 label="Password" hint="At least 8 characters, and not a common password." %}
       {% include "components/field.html" with field=form.password2 label="Confirm password" no_hint=True %}
       <button type="submit" class="{% button_class 'primary' 'md' 'w-full' %}">Create account</button>
