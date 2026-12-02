@@ -202,7 +202,7 @@ if email_backend.endswith("smtp.EmailBackend"):
         "use_ssl": env.bool("EMAIL_USE_SSL", default=False),
         "timeout": env.int("EMAIL_TIMEOUT", default=15),
     }
-    
+
 MAILERS = {"default": _mailer}
 
 # Celery / Redis
