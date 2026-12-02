@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}{{ application.posting.title }} · Tracker · Shortlist{% endblock %}
+
+{% block content %}
+{% comment %}
+One application (tracker:application_detail). Only its owner gets here. The view passes:
+  application  the Application, with posting
+  form         ApplicationForm (apps/tracker/forms.py): status, applied_on, next_step_at,
+               notes. It posts to the page itself.
+  tasks        the application's tasks, open first
+The add-task form posts title, due_at, application, next to {% form_url "add_task" %}.
+Delete posts to tracker:delete_application <id>; its tasks stay, unlinked.
+{% endcomment %}
+{% page_url "tracker:applications" as tracker_url %}
+{% page_url "tracker:tasks" as tasks_url %}
+{% application_line application as line %}
+{% with posting=application.posting %}
+<div class="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
+  {% include "components/back_link.html" with href=tracker_url label="Tracker" only %}
+
+  <header class="mt-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div class="min-w-0">
+      <h1 class="text-h1 font-semibold text-ink">{{ posting.title }}</h1>
+      <p class="mt-2 text-base text-ink-soft">{{ posting.organization }} · {{ line }}</p>
+    </div>
+    <a href="{{ posting.get_absolute_url }}" class="shrink-0 {% button_class 'secondary' %}">Open posting</a>
+  </header>
+
+  <form method="post" novalidate class="mt-6 space-y-5 bg-paper p-6 shadow-pixel">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      {% include "components/banner.html" with tone="alert" title=error only %}
+    {% endfor %}
+    {% include "components/field.html" with field=form.status no_hint=True %}
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      {% include "components/field.html" with field=form.applied_on optional=True no_hint=True %}
+      {% include "components/field.html" with field=form.next_step_at optional=True %}
+    </div>
+    {% include "components/field.html" with field=form.notes optional=True placeholder="Who you talked to, what to follow up on…" %}
+    <div class="flex justify-end">
+      <button type="submit" class="{% button_class 'primary' %}">Save</button>
+    </div>
+  </form>
+
+  <section aria-labelledby="application-tasks" class="mt-6 bg-paper p-6 shadow-pixel">
+    <div class="flex items-baseline justify-between gap-4">
+      <h2 id="application-tasks" class="text-h2 font-semibold text-ink">Tasks</h2>
+      {% if tasks_url %}<a href="{{ tasks_url }}" class="text-sm font-semibold text-action-ink hover:underline">All tasks</a>{% endif %}
+    </div>
+    <ul class="mt-3 divide-y divide-line">
+      {% for task in tasks %}
+        {% task_due task as due %}
+        <li class="flex items-center justify-between gap-3 py-2.5">
+          <a href="{{ task.get_absolute_url }}" class="min-w-0 truncate text-sm hover:text-action-ink {% if task.done %} text-ink-muted line-through {% else %} font-medium text-ink {% endif %}">{{ task.title }}</a>
+          <span class="shrink-0 text-xs {% if due.urgent %} font-semibold text-alert-ink {% else %} text-ink-muted {% endif %}">{% if task.done %}Done{% else %}{{ due.text }}{% endif %}</span>
+        </li>
+      {% empty %}
+        <li class="py-2.5 text-sm text-ink-muted">No tasks for this application yet.</li>
+      {% endfor %}
+    </ul>
+    {% form_url "add_task" as add_task_url %}
+    <form method="post" action="{{ add_task_url }}" class="mt-3 grid grid-cols-1 gap-2 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]" x-data="{ title: '' }">
+      {% csrf_token %}
+      <input type="hidden" name="application" value="{{ application.id }}">
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <label for="new-task" class="sr-only">New task for this application</label>
+      <input id="new-task" name="title" required maxlength="200" x-model="title" placeholder="e.g. “Ask for a reference”" class="h-11 w-full border border-line-strong bg-paper px-3.5 text-base text-ink transition placeholder:text-ink-muted focus:border-action focus:outline-none focus:ring-3 focus:ring-action/20">
+      <label for="new-task-due" class="sr-only">Due</label>
+      <input id="new-task-due" name="due_at" type="datetime-local" required class="h-11 border border-line-strong bg-paper px-3.5 text-base text-ink transition focus:border-action focus:outline-none focus:ring-3 focus:ring-action/20">
+      <button type="submit" :disabled="!title.trim()" class="{% button_class 'secondary' %}">Add</button>
+    </form>
+  </section>
+
+  <form method="post" action="{% url 'tracker:delete_application' application.pk %}" class="mt-6 flex flex-wrap items-center justify-between gap-3 border border-line px-5 py-4" x-data @submit="if (!confirm('Delete this application? Its tasks stay, unlinked.')) $event.preventDefault()">
+    {% csrf_token %}
+    <p class="text-sm text-ink-soft">Not applying after all? Moving it to Withdrawn keeps the history. Deleting removes it.</p>
+    <button type="submit" class="{% button_class 'ghost' 'sm' 'text-alert-ink' %}">{% icon "trash-2" "size-4" %}Delete application</button>
+  </form>
+</div>
+{% endwith %}
+{% endblock %}

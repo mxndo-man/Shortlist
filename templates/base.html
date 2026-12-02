@@ -18,8 +18,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&family=Pixelify+Sans:wght@400..600&display=swap">
 
-  {# The built stylesheet. Raise the number after ?v= whenever styles/styles.css changes and is rebuilt, so browsers fetch the new file instead of a cached one. #}
-  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=5">
+  {# The built stylesheet. ?v= is its fingerprint (apps/ui/context_processors.py): a rebuilt file gets a new address, so browsers and Cloudflare never serve an old copy. #}
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v={{ css_version }}">
 
   {# Alpine shows and hides things: menus, dialogs, tabs and the mobile menu. #}
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -70,7 +70,7 @@
            gold block that slides (in steps) to the current mode. The choice is kept in this
            browser only (localStorage); everyone starts in dark mode.{% endcomment %}
         <button type="button" role="switch"
-                x-data="{ dark: document.documentElement.dataset.theme === 'dark', flip() { this.dark = !this.dark; const theme = this.dark ? 'dark' : 'light'; document.documentElement.dataset.theme = theme; try { localStorage.setItem('theme', theme) } catch (e) {} } }"
+                x-data="{ dark: document.documentElement.dataset.theme === 'dark', flip() { this.dark = !this.dark; const theme = this.dark ? 'dark' : 'light'; const root = document.documentElement; root.classList.add('theme-switching'); root.dataset.theme = theme; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching'))); try { localStorage.setItem('theme', theme) } catch (e) {} } }"
                 @click="flip()" :aria-checked="dark.toString()" aria-checked="true" aria-label="Dark mode" title="Switch light or dark mode"
                 class="group relative mr-1 inline-flex h-8 w-16 shrink-0 items-center justify-between border-2 border-line-strong bg-sunk px-1.5 text-ink-muted transition-colors hover:border-ink-muted">
           {# Lucide "sun" and "moon" (ISC licence, see components/icons/LICENSE.txt). #}
@@ -145,17 +145,6 @@
     </div>
   </header>
 
-  {% if ui_preview %}
-    {# Preview pages show sample data on your account; say so, so nobody thinks it's real. #}
-    {% url "ui_preview:index" as preview_index_url %}
-    <div role="status" class="border-b border-gold-lo bg-gold-soft text-gold-ink">
-      <p class="mx-auto flex max-w-6xl items-start gap-2 px-4 py-2 text-sm sm:px-6">
-        {% icon "triangle-alert" "mt-0.5 size-4 shrink-0" %}
-        <span><span class="font-semibold">Preview:</span> {% if user.is_authenticated %}sample boards, postings and tasks on your account{% else %}sample data, seen logged out{% endif %} (nothing you do here is saved){% if preview_index_url %} · <a href="{{ preview_index_url }}" class="font-semibold underline decoration-2 underline-offset-2 hover:no-underline">All preview pages</a>{% endif %}</span>
-      </p>
-    </div>
-  {% endif %}
-
   <main id="main" tabindex="-1" class="flex-1 focus:outline-none">
     {% block content %}{% endblock %}
   </main>
@@ -170,7 +159,7 @@
         </span>
         <span>Track internships with your friends.</span>
       </p>
-      <p>{% if ui_preview %}<span class="readout">Preview</span> · sample data, nothing is saved{% else %}Postings come from employers' public job boards.{% endif %}</p>
+      <p>Postings come from employers' public job boards.</p>
     </div>
   </footer>
 
@@ -186,6 +175,20 @@
     </template>
   </div>
 
+  <script>
+    // A small server trip (htmx) that fails (a 404, an expired page, the server restarting)
+    // would otherwise do nothing visible. Say so with a toast instead.
+    document.body.addEventListener("htmx:responseError", (event) => {
+      const status = event.detail.xhr ? event.detail.xhr.status : 0;
+      const message = status === 403
+        ? "Your session changed. Reload the page and try again."
+        : "That didn't work. Reload the page and try again.";
+      window.dispatchEvent(new CustomEvent("toast", { detail: { message } }));
+    });
+    document.body.addEventListener("htmx:sendError", () => {
+      window.dispatchEvent(new CustomEvent("toast", { detail: { message: "Couldn't reach Shortlist. Check your connection." } }));
+    });
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

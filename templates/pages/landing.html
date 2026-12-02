@@ -13,8 +13,9 @@
      sample_boards    boards for the board cards
      hero_image       static path of the hero art (static/img/landing/hero-valley.webp),
                       or "" to show a flat sky colour if the file is missing.
-   The sample_* lists come from the preview's fake data until the real models exist; a
-   section's sample block is skipped when its list is empty.
+   The sample_* lists are made up on purpose (apps/ui/landing_samples.py): the extraction
+   demo is written prose around their quotes, so real employers must never appear here.
+   A section's sample block is skipped when its list is empty.
    The header, footer and toasts come from base.html. static/css/landing.css holds only
    the hero and the stage path.
 {% endcomment %}
@@ -23,8 +24,8 @@
 
 {% block extra_head %}
   <meta name="description" content="Shortlist gathers internships from job boards, extracts the information you care about, and lets you and your friends track applications together.">
-  {# Raise the number after ?v= when landing.css changes, so browsers fetch the new file. #}
-  <link rel="stylesheet" href="{% static 'css/landing.css' %}?v=10">
+  {# ?v= is the file's fingerprint (apps/ui/context_processors.py), so a change gets a new address. #}
+  <link rel="stylesheet" href="{% static 'css/landing.css' %}?v={{ landing_css_version }}">
 {% endblock %}
 
 {% block content %}

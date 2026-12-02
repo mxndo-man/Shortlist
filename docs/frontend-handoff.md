@@ -2,6 +2,8 @@
 
 *Branch `feature/10-ui-port`. Written by Liam with Claude. If this doc and a template's top comment disagree, the template wins; tell Liam.*
 
+> **Update (Nov 29):** every page now has a real view, so `apps/ui_preview` and the `/preview/` pages were deleted, along with `UI_PREVIEW` and the `PREVIEW_PAGES` stand-ins. `{% page_url %}` now returns the real page or `""`. The landing page's made-up samples live in `apps/ui/landing_samples.py`. The rest of this doc describes how the port was done.
+
 ## 1. How it works
 
 Every page's HTML is already written, in `templates/`. Those are the **real** templates, not mockups. Until your views exist, `apps/ui_preview` feeds them fake objects shaped exactly like the models in `docs/contracts.md`, at `/preview/` (only when `UI_PREVIEW=1`). The preview uses whoever is logged in as "you" (the sample boards, applications and tasks belong to your real account), and pages that need an account send logged-out visitors to log in, like the real views will. Your job is the other half: a view that renders the same template with real querysets.
@@ -85,9 +87,8 @@ Members, the member count, roles and the Leave and Remove buttons all come from 
 | --- | --- | --- |
 | `postings/discover.html` | `postings:discover` | `page_obj` (`Paginator(postings, 6).get_page(...)`), `filters`, `sort` (`closing`, `newest` or `pay`), `start_terms`, `total_count`, `employer_count`, `last_synced_at`, `search_saved`, `my_boards` |
 | `postings/detail.html` | `postings:detail` | `posting`, `reviews` (its PENDING FieldReviews), `application` (the user's, or None), `my_boards` |
-| `postings/add.html` | `postings:add` | nothing; one multipart form |
 
-- **Filters.** `apps/ui_preview/filters.py` is a plain-Python version of what `apps/postings/filters.py::filter_postings()` must do with a queryset (contracts section 2.6): the query-string keys (`q`, `paid`, `deadline_within_days`, `citizenship`, `clearance`, `degree_levels`, `work_mode`, `start_term`; lists are comma-separated), the defaults with no filters, and the three sorts. Copy its rules, not its code. Saved searches store the same dict, so `parse_filters` is worth moving into your app as-is.
+- **Filters.** (Historical: `apps/ui_preview/filters.py`, now deleted, was a plain-Python version of what `apps/postings/filters.py::filter_postings()` does.) It described what `filter_postings()` must do with a queryset (contracts section 2.6): the query-string keys (`q`, `paid`, `deadline_within_days`, `citizenship`, `clearance`, `degree_levels`, `work_mode`, `start_term`; lists are comma-separated), the defaults with no filters, and the three sorts. Copy its rules, not its code. Saved searches store the same dict, so `parse_filters` is worth moving into your app as-is.
 - **`my_boards`** is the user's boards with `prefetch_related("boardposting_set")`, so the save menu can tick the boards that already hold a posting.
 
 | Form | Action | Fields |
@@ -96,13 +97,12 @@ Members, the member count, roles and the Leave and Remove buttons all come from 
 | Save this search (Discover) | `save_search` | `name`, `filters` (JSON), `next` |
 | Track this application (detail) | `track` | `posting`, `next` |
 | Looks right / Fix it (fact tiles) | `review_field` | `review`, `status` (`ACCEPTED` or `EDITED`), `value` (pay sends `pay_min`, `pay_max`, `pay_period`; degree sends one `value` per level), `next` |
-| Add a posting | `add_posting` | `source_url` or `source_text` or `pdf`, `next` |
 
 None of these have URL names yet: until they do, pass `form_urls={"save_to_board": reverse(...), ...}`, then move each into `FORM_URL_NAMES`.
 
 ### Home (Armando and Azael)
 
-`/home/` (`home`) renders `pages/home_placeholder.html` today, from `HomeView` in `config/views.py`. The finished design is `pages/home.html` (preview: `/preview/home/`, and `/preview/home/new/` for a brand-new user). To go live, give `HomeView` a `get_context_data` that adds the context below and set `template_name = "pages/home.html"`. It needs Posting, Application, Task, SavedSearch, BoardPosting and Comment, so it comes last.
+`/home/` (`home`) renders `pages/home.html` from `HomeView` in `config/views.py` (live since Nov 29; the placeholder page was removed). "Closing soon" uses the postings on the user's boards or in their active applications.
 
 | Context | What |
 | --- | --- |
@@ -119,7 +119,7 @@ Every card has an empty state, so it works for a brand-new user (story 13). Tick
 
 **Live already.** `registration/login.html`, `accounts/signup.html` and `accounts/profile.html` were restyled with your views and forms unchanged (templates only). Notes:
 
-- The prototype logs people in right after sign-up; today sign-up sends them to the log-in page. Your call.
+- Sign-up logs people in and opens the home page (#47; tested in `apps/accounts/tests.py`). Email verification was cut.
 - The contracts call the field `timezone`; the model has `time_zone`. Pick one and update the other.
 - The unused `accounts/index.html`, `register.html` and `test_page.html` are still there; delete them when you're ready.
 
@@ -182,14 +182,14 @@ Then add `"apps.notifications.context_processors.notification_menu"` to `TEMPLAT
 - **Saving a search** happens on Discover (Armando's page): its form posts `name` and `filters` (the filters as JSON, the same dict `SavedSearch.filters` stores) to `save_search`. That view can live in either app; agree between you.
 - Each saved search links to Discover with its filters through `{{ search.filters|discover_query }}`. The line under it comes from `alerts_enabled` and `last_alerted_at`; the prototype's "4 new matches this week" would need a count per search, which the view could add later.
 - **Settings has two of the prototype's four switches.** The contracts have only `email_enabled` and `digest_hour`, so deadline reminders, board comments and instant matches aren't shown. Add fields to NotificationPreference if you want them back.
-- The in-app notification list is live at `/notifications/`; its `/preview/notifications/` route has been removed. Saved searches and preferences still use their previews until real views are added.
+- The in-app notification list is live at `/notifications/`, and saved searches at `/notifications/searches/`. The preferences page comes with the digest (#26); until then the settings menu shows it as plain text.
 
 ### Extraction review (Liam): how FieldReview and field_details feed the fact tiles
 
 The posting page shows eight "Key facts" tiles from `{% facts_for posting reviews %}`. For each field:
 
-- **A pending FieldReview wins.** The tile shows its `proposed_value`, "Extracted · N% confident" from its `confidence`, its `evidence` as the quote, and the Looks right / Fix it forms.
-- **Otherwise it reads the posting:** the value from the field, the source line from `Posting.field_sources[field]` (`api` → "From Greenhouse", `model` → "Extracted", `rules` → "Extracted by rules", `user` → "Checked by a student"), and the confidence and quote from `Posting.field_details[field]` (`{"confidence": 0.94, "evidence": "..."}`).
+- **A pending FieldReview wins.** The tile shows its `proposed_value`, "Extracted" (the confidence score isn't shown: it's uncalibrated), its `evidence` as the quote, and the Looks right / Fix it forms.
+- **Otherwise it reads the posting:** the value from the field, the source line from `Posting.field_sources[field]` (`api` → "From Greenhouse", `model` → "Extracted", `rules` → "Extracted by rules", `user` → "Checked by a student"), and the quote from `Posting.field_details[field]` (`{"confidence": 0.94, "evidence": "..."}`; the confidence is stored, not shown).
 - A field that's null hasn't been read yet, and says "Not extracted yet" instead of guessing.
 
 **Open decision: `field_details`** (contracts section 2.4). Without it, only fields with a FieldReview have a quote and a confidence; the others show just the value and its source. The extractor already returns confidence and evidence for every field (contracts section 6), so storing them is a JSONField and one line in the ingestion job.
@@ -203,7 +203,7 @@ The posting page shows eight "Key facts" tiles from `{% facts_for posting review
 | `posting_chips`, `facts_for`, `fact_source`, `countdown`, `work_mode_label`, `provider_label` | Posting facts, written against the contracts' choice values |
 | `discover_menus`, `active_filter_count`, `describe_filters`, `filters_json` | Discover's filters |
 | `memberships`, `board_members`, `member_count`, `board_role`, `board_postings`, `member_overflow`, `boards_with` | Boards, read from `membership_set` and `boardposting_set` |
-| `page_url "<url name>"` | A link to a page: the real one if it exists, else its preview when `UI_PREVIEW` is on, else `""` (the nav shows plain text then) |
+| `page_url "<url name>"` | A link to a page: the real one if it exists, else `""` (the nav and settings menu then show plain text) |
 | `form_url "<action>" [args]` | Where a form posts (rule 4) |
 | `main_nav` | The top bar's links |
 
@@ -215,9 +215,9 @@ Components to `{% include %}` are in `templates/components/`; `/styleguide/` (wi
 | --- | --- | --- |
 | Pay | One hourly number | `pay_min`, `pay_max`, `pay_period` (`HOUR`, `YEAR`, `UNKNOWN`) |
 | Degree | One value | A `degree_levels` list |
-| Citizenship | any / us / us-only | `US_CITIZEN`, `US_PERSON`, `WORK_AUTHORIZATION`, `NOT_SPECIFIED`; null is "not read yet" |
-| Clearance | Yes or no | `NONE_MENTIONED`, `ABLE_TO_OBTAIN`, `ACTIVE_REQUIRED` |
-| Work mode | Three values | Adds `UNSPECIFIED` |
+| Citizenship | any / us / us-only | `US_CITIZEN`, `US_PERSON`, `NO_SPONSORSHIP`, `WORK_AUTHORIZED`, `NONE_MENTIONED`; null is "not read yet" |
+| Clearance | Yes or no | `REQUIRED`, `ABLE_TO_OBTAIN`, `PREFERRED`, `NONE_MENTIONED` |
+| Work mode | Three values | Adds `NONE_MENTIONED` |
 | Private boards | Yes | No: the contracts have no field for it, so every board has a join code |
 | Join codes | `K7Q-2M9` style | 12 characters, mixed case, case-sensitive (`secrets.token_urlsafe(9)` in the boards app) |
 | Leave and remove members | Not in the prototype | A Members dialog on the board page (the boards app supports both) |
@@ -227,9 +227,9 @@ Components to `{% include %}` are in `templates/components/`; `/styleguide/` (wi
 | Task due | A date | `due_at`, a date and time (a `datetime-local` input) |
 | Calendar | A tab in Tracker | Azael's `/schedule/` page. The prototype's event colors: deadline clay, task ochre, interview moss. |
 | Notification settings | Four switches | `email_enabled` and `digest_hour` only |
-| Saved searches | Under Settings | `notifications:saved_searches` preview until its real view exists |
+| Saved searches | Under Settings | `notifications:saved_searches` (live) |
 | Home "Closing" | The next 7 days | The next 14 days (user story 13), plus an applications-by-status card |
-| Routes | `/discover`, `/posting/<id>`, `/add`, `/settings` | `postings:discover`, `postings:detail`, `postings:add`, `accounts:profile` |
+| Routes | `/discover`, `/posting/<id>`, `/add`, `/settings` | `postings:discover`, `postings:detail`, `accounts:profile`; `/add` was cut (contracts v0.4) |
 
 ## 6. Open decisions
 

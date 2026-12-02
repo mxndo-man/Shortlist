@@ -1,4 +1,4 @@
-# synced from shortlist-extractor v0.1.0 client/
+# synced from shortlist-extractor v0.5.1 client/
 import hashlib
 
 STUB_FIELDS: dict[str, dict] = {

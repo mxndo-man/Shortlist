@@ -19,3 +19,9 @@ __pycache__/
 .django_tailwind_cli/
 .github/skills/impeccable/
 .impeccable/
+
+# The extractor export (postings text); shared directly, never committed
+data/
+
+# collectstatic output (built inside the Docker image)
+staticfiles/

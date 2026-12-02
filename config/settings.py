@@ -11,16 +11,19 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 from pathlib import Path
+from typing import Any
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env(
     DJANGO_DEBUG=(bool, False),
-    UI_PREVIEW=(bool, False),
     ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
+    CSRF_TRUSTED_ORIGINS=(list, []),
+    BEHIND_HTTPS_PROXY=(bool, False),
     REDIS_URL=(str, "redis://localhost:6379/0"),
 )
 environ.Env.read_env(BASE_DIR / ".env")
@@ -29,15 +32,23 @@ environ.Env.read_env(BASE_DIR / ".env")
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env("DJANGO_SECRET_KEY")
+SECRET_KEY = env.str("DJANGO_SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env("DJANGO_DEBUG")
 
-# Serve /preview/: every page on sample data, until the real models and views exist.
-UI_PREVIEW = env("UI_PREVIEW")
+# With DEBUG off the site is public, so refuse to start on the example key: anyone who
+# knows it could forge logins. Make one with:
+#   python -c "import secrets; print(secrets.token_urlsafe(50))"
+if not DEBUG and (SECRET_KEY in ("", "change-me") or len(str(SECRET_KEY)) < 40):
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be a long random value when DJANGO_DEBUG is off."
+    )
 
+# The host names this site answers to (the tunnel's public name in production).
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+# Forms posted from these origins are trusted, e.g. https://shortlist.example.com.
+CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS")
 
 
 # Application definition
@@ -58,16 +69,18 @@ INSTALLED_APPS = [
     "apps.ingestion",
     # Template helpers ({% load ui %}) and the style guide. Every page needs it. No models.
     "apps.ui",
-    # The /preview/ pages on fake data, until the real views exist. No models.
-    "apps.ui_preview",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves /static/ itself when DEBUG is off (runserver only does it with DEBUG on).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # After AuthenticationMiddleware (it needs request.user): use the user's time zone.
+    "apps.accounts.middleware.UserTimeZoneMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -85,20 +98,23 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.notifications.context_processors.notification_menu",
+                "apps.ui.context_processors.asset_versions",
             ],
         },
     },
 ]
-STATIC_URL = "static/"
-STATICFILES_DIRS = [BASE_DIR / "static"]
-
 WSGI_APPLICATION = "config.wsgi.application"
 
 
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {"default": env.db(default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}")}
+# DATABASE_URL (Postgres in Docker), or a SQLite file next to manage.py.
+DATABASES = {
+    "default": environ.Env.db_url_config(
+        env.str("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}")
+    )
+}
 
 
 # Password validation
@@ -139,23 +155,44 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+# collectstatic copies every static file here; WhiteNoise serves them from it.
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # Gzip/Brotli copies, no hashed names: templates already bust caches with ?v=N,
+    # and a missing manifest can't break pages or tests.
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+# ---- Production (DEBUG off), behind the Cloudflare tunnel -------------------------------
+# The tunnel talks to the app over plain http inside Docker and says the visitor used
+# https in the X-Forwarded-Proto header. Only trust that header behind the tunnel.
+if env("BEHIND_HTTPS_PROXY"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if not DEBUG:
+    # Cookies only travel over https (browsers still allow them on http://localhost).
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
 AUTHENTICATION_BACKENDS = ["apps.accounts.backend.EmailOrUsernameModelBackend"]
 
-email_backend = env(
+email_backend = env.str(
     "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
 )
 
-MAILERS = {"default": {"BACKEND": email_backend}}
-
+_mailer: dict[str, Any] = {"BACKEND": email_backend}
 if email_backend.endswith("smtp.EmailBackend"):
-    MAILERS["default"]["OPTIONS"] = {
-        "host": env("EMAIL_HOST", default="localhost"),
+    _mailer["OPTIONS"] = {
+        "host": env.str("EMAIL_HOST", default="localhost"),
         "port": env.int("EMAIL_PORT", default=1025),
     }
+MAILERS = {"default": _mailer}
 
 # Celery / Redis
 REDIS_URL = env("REDIS_URL")
@@ -169,6 +206,8 @@ TAILWIND_CLI_SRC_CSS = (
 )
 
 TAILWIND_CLI_AUTOMATIC_MINIFY = True
+# Pinned so every machine builds the same CSS ("latest" changes under you).
+TAILWIND_CLI_VERSION = "4.3.5"
 
 # After logging in, go to the home dashboard; after logging out, back to the landing page.
 LOGIN_REDIRECT_URL = "home"

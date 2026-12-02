@@ -14,7 +14,11 @@ Members, roles and the Leave and Remove buttons come from board.membership_set t
 the ui helpers. Forms post through {% form_url %}:
   leave_board     boards:leave <board id>, posts next
   remove_member   boards:remove <board id> <user id>, posts next
-  comment         posts board_posting, body, next (no real URL yet: pass form_urls.comment)
+  comment         posts board_posting, body, next
+  edit            the owner's Rename dialog posts name, description to boards:edit <board id>;
+                  the same dialog's Delete posts to boards:delete <board id> (asks first)
+  remove          each saved posting's remove button (owner, or whoever saved it) posts board,
+                  posting, next to {% form_url "remove_from_board" %}; its comments go too
 {% endcomment %}
 {% page_url "boards:list" as boards_url %}
 {% page_url "postings:discover" as discover_url %}
@@ -25,8 +29,11 @@ the ui helpers. Forms post through {% form_url %}:
   {% include "components/back_link.html" with href=boards_url label="All boards" only %}
 
   <header class="mt-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-    <div>
-      <h1 class="text-h1 font-semibold text-ink">{{ board.name }}</h1>
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 class="min-w-0 [overflow-wrap:anywhere] text-h1 font-semibold text-ink">{{ board.name }}</h1>
+        {% if my_role == "OWNER" %}<button type="button" @click="$refs.editBoard.showModal()" aria-haspopup="dialog" class="{% button_class 'ghost' 'sm' %}">{% icon "pencil" "size-4" %}Rename or delete</button>{% endif %}
+      </div>
       {% if board.description %}<p class="mt-2 max-w-2xl text-base text-ink-soft">{{ board.description }}</p>{% endif %}
       <button type="button" @click="$refs.members.showModal()" aria-haspopup="dialog" class="mt-3 -ml-1 flex items-center gap-3 py-1 pl-1 pr-3 transition-colors hover:bg-sunk">
         {% include "boards/partials/member_stack.html" with board=board only %}
@@ -50,9 +57,10 @@ the ui helpers. Forms post through {% form_url %}:
           {% if discover_url %}<a href="{{ discover_url }}" class="text-sm font-semibold text-action-ink hover:underline">Add from Discover</a>{% endif %}
         </div>
         <ul class="mt-3 space-y-4">
+          {% form_url "remove_from_board" as remove_url %}
           {% for item in board_postings %}
-            <li>
-              <a href="{{ item.get_absolute_url }}#discussion"{% if item.id == selected.id %} aria-current="true"{% endif %} class="flex w-full items-center gap-4 p-4 text-left transition {% if item.id == selected.id %} [--box-edge:var(--color-action)] bg-action-soft/60 {% else %} bg-paper {% endif %} shadow-pixel">
+            <li class="flex items-stretch gap-2">
+              <a href="{{ item.get_absolute_url }}#discussion"{% if item.id == selected.id %} aria-current="true"{% endif %} class="flex min-w-0 flex-1 items-center gap-4 p-4 text-left transition {% if item.id == selected.id %} [--box-edge:var(--color-action)] bg-action-soft/60 {% else %} bg-paper {% endif %} shadow-pixel">
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-base font-semibold text-ink">{{ item.posting.title }}</span>
                   <span class="mt-0.5 block truncate text-sm text-ink-muted">{{ item.posting.organization }} · Saved by {% if item.saved_by.id == user.id %}you{% elif item.saved_by %}{% first_name item.saved_by %}{% else %}a former member{% endif %}</span>
@@ -62,6 +70,15 @@ the ui helpers. Forms post through {% form_url %}:
                   <span class="flex items-center gap-1 text-xs text-ink-muted">{% icon "message-square" "size-3.5" %}{{ item.comment_count }}<span class="sr-only"> comment{{ item.comment_count|pluralize }}</span></span>
                 </span>
               </a>
+              {% if my_role == "OWNER" or item.saved_by_id == user.id %}
+                <form method="post" action="{{ remove_url }}" class="flex" x-data @submit="if (!confirm('Remove “{{ item.posting.title|escapejs }}” from {{ board.name|escapejs }}? Its comments here go too.')) $event.preventDefault()">
+                  {% csrf_token %}
+                  <input type="hidden" name="board" value="{{ board.id }}">
+                  <input type="hidden" name="posting" value="{{ item.posting.id }}">
+                  <input type="hidden" name="next" value="{{ board.get_absolute_url }}">
+                  <button type="submit" class="flex w-10 items-center justify-center bg-paper text-ink-muted shadow-pixel hover:bg-alert-soft hover:text-alert-ink">{% icon "trash-2" "size-4" %}<span class="sr-only">Remove {{ item.posting.title }} from this board</span></button>
+                </form>
+              {% endif %}
             </li>
           {% endfor %}
         </ul>
@@ -108,6 +125,31 @@ the ui helpers. Forms post through {% form_url %}:
         </div>
       </section>
     </div>
+  {% endif %}
+
+  {% if my_role == "OWNER" %}
+    <dialog x-ref="editBoard" aria-labelledby="edit-board-title" class="m-auto w-[calc(100%-2rem)] max-w-md bg-paper p-6 shadow-pop backdrop:bg-ink/30">
+      <div class="flex items-start justify-between gap-4">
+        <h2 id="edit-board-title" class="text-h2 font-semibold text-ink">Board settings</h2>
+        <button type="button" aria-label="Close" @click="$refs.editBoard.close()" class="-mr-2 -mt-1 inline-flex size-9 items-center justify-center text-ink-muted hover:bg-sunk hover:text-ink">{% icon "x" "size-5" %}</button>
+      </div>
+      <form method="post" action="{% url 'boards:edit' board.pk %}" class="mt-4 space-y-4">
+        {% csrf_token %}
+        <label class="block text-sm font-medium text-ink" for="board-name">Board name</label>
+        <input id="board-name" name="name" value="{{ board.name }}" required maxlength="100" class="-mt-2 h-11 w-full border-2 border-line-strong bg-paper px-3.5 text-base text-ink focus:border-action-ink focus:outline-none focus:ring-2 focus:ring-action-ink">
+        <label class="block text-sm font-medium text-ink" for="board-description">Description <span class="font-normal text-ink-muted">(optional)</span></label>
+        <textarea id="board-description" name="description" rows="3" class="-mt-2 w-full resize-y border-2 border-line-strong bg-paper px-3.5 py-2 text-base text-ink focus:border-action-ink focus:outline-none focus:ring-2 focus:ring-action-ink">{{ board.description }}</textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="$refs.editBoard.close()" class="{% button_class 'ghost' %}">Cancel</button>
+          <button type="submit" class="{% button_class 'primary' %}">Save</button>
+        </div>
+      </form>
+      <form method="post" action="{% url 'boards:delete' board.pk %}" class="mt-6 flex items-center justify-between gap-3 border-t border-line pt-4" x-data @submit="if (!confirm('Delete {{ board.name|escapejs }}? Its saved postings and comments go too, for every member. This can\'t be undone.')) $event.preventDefault()">
+        {% csrf_token %}
+        <p class="text-xs text-ink-muted">Members keep their own tracker; the board, its saved postings and its comments are deleted.</p>
+        <button type="submit" class="{% button_class 'danger' 'sm' %}">{% icon "trash-2" "size-4" %}Delete board</button>
+      </form>
+    </dialog>
   {% endif %}
 
   {# Owners can remove members; members can leave. Owners can't leave or be removed. #}

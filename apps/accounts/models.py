@@ -1,7 +1,13 @@
 import zoneinfo
+from typing import TYPE_CHECKING
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+
+if TYPE_CHECKING:
+    from django.db.models.manager import RelatedManager
+
+    from apps.notifications.models import NotificationPreference, SavedSearch
 
 
 def get_timezone_choices():
@@ -33,7 +39,11 @@ class CustomUser(AbstractUser):
         # Django 5+ accepts a callable here; django-types' stubs don't know that yet.
         choices=get_timezone_choices,  # pyright: ignore[reportArgumentType]
     )
-    # Timezones might require middleware setup for dynamic calls, but for now its being left like this
+    # Applied on every request by apps/accounts/middleware.py (UserTimeZoneMiddleware).
+
+    # Reverse relations Django adds at runtime; the annotations tell pyright about them.
+    notification_preference: NotificationPreference
+    saved_searches: RelatedManager[SavedSearch]
 
     USERNAME_FIELD = "username"
     REQUIRED_FIELDS = ["email"]  # noqa: RUF012

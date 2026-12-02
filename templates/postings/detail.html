@@ -20,8 +20,8 @@ One posting (postings:detail). The view passes:
   <div class="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
     <div class="min-w-0">
       <header>
-        <h1 class="text-h1 font-semibold text-ink">{{ posting.title }}</h1>
-        <p class="mt-2 text-base text-ink-soft">{{ posting.organization }}{% if posting.location %} · {{ posting.location }}{% endif %}{% if posting.work_mode %} · {% work_mode_label posting.work_mode %}{% endif %} · Posted {{ posting.first_seen_at|date:"M j" }}</p>
+        <h1 class="[overflow-wrap:anywhere] text-h1 font-semibold text-ink">{{ posting.title }}</h1>
+        <p class="mt-2 [overflow-wrap:anywhere] text-base text-ink-soft">{{ posting.organization }}{% if posting.location %} · {{ posting.location }}{% endif %}{% if posting.work_mode %} · {% work_mode_label posting.work_mode %}{% endif %} · Posted {{ posting.first_seen_at|date:"M j" }}</p>
         {% posting_chips posting as chips %}
         <div class="mt-4 flex flex-wrap gap-1.5">
           {% for chip in chips %}{% include "components/chip.html" with tone=chip.tone label=chip.label only %}{% endfor %}
@@ -49,18 +49,11 @@ One posting (postings:detail). The view passes:
         <dl class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {% for fact in facts %}{% include "postings/partials/fact_tile.html" %}{% endfor %}
         </dl>
-        <p class="mt-4 text-xs leading-5 text-ink-muted">Which fact wins: a student's check beats the job board, and the job board beats the extractor.</p>
       </section>
 
       <section class="mt-6 bg-paper p-6 shadow-pixel" aria-labelledby="about-role">
         <h2 id="about-role" class="text-h2 font-semibold text-ink">About the role</h2>
         <div class="mt-3 space-y-3 text-base leading-7 text-ink-soft">{{ posting.source_text|linebreaks }}</div>
-        {% if posting.skills %}
-          <h3 class="mt-5 text-sm font-semibold text-ink">You'll do well here if you have</h3>
-          <ul class="mt-2 space-y-1.5">
-            {% for skill in posting.skills %}<li class="flex gap-2 text-base text-ink-soft">{% icon "check" "mt-1 size-4 shrink-0 text-good-ink" %}{{ skill }}</li>{% endfor %}
-          </ul>
-        {% endif %}
       </section>
     </div>
 
@@ -76,7 +69,8 @@ One posting (postings:detail). The view passes:
           {% if posting.deadline %}<p class="mt-1 text-sm text-ink-soft">{{ posting.deadline|date:"D, M j, Y" }}</p>{% endif %}
           <div class="mt-6 space-y-3">
             {% if posting.source_url %}
-              <a href="{{ posting.source_url }}" target="_blank" rel="noopener noreferrer" class="{% button_class 'primary' 'md' 'w-full' %}">Apply on {{ posting.organization }}{% icon "external-link" "size-4" %}</a>
+              {# A long employer name is cut off with "…" (the full name shows on hover), not spilled out. #}
+              <a href="{{ posting.source_url }}" target="_blank" rel="noopener noreferrer" title="Apply on {{ posting.organization }}" class="{% button_class 'primary' 'md' 'w-full' %}"><span class="min-w-0 truncate">Apply on {{ posting.organization }}</span>{% icon "external-link" "size-4 shrink-0" %}</a>
             {% endif %}
             {% include "postings/partials/save_menu.html" with variant="button" %}
             {% if not user.is_authenticated %}
