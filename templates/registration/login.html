@@ -16,7 +16,7 @@
         {% include "components/banner.html" with tone="alert" title=form.non_field_errors.0 only %}
       {% endif %}
       {% include "components/field.html" with field=form.username label="Email or username" no_hint=True %}
-      {% include "components/field.html" with field=form.password no_hint=True %}
+      {% include "components/field.html" with field=form.password no_hint=True %}      
       <button type="submit" class="{% button_class 'primary' 'md' 'w-full' %}">Log in</button>
     </form>
 
