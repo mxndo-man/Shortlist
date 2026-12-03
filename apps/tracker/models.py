@@ -80,7 +80,7 @@ class Task(models.Model):
 
     class Meta:
         ordering = ("done", "due_at")
-        # "Due this week" and the TASK_DUE digest look up open tasks by due date.
+        # "Due this week" looks up open tasks by due date.
         indexes: ClassVar[list] = [
             models.Index(
                 fields=["user", "done", "due_at"], name="task_user_done_due_idx"

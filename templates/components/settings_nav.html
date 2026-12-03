@@ -1,10 +1,9 @@
 {% load ui %}{% comment %}
-The side menu on the settings pages: Profile, Notifications, Saved searches.
+The side menu on the settings pages: Profile, Saved searches.
   {% include "components/settings_nav.html" with active="profile" %}
-active: profile, notifications or searches. A page that doesn't exist yet shows as plain
+active: profile or searches. A page that doesn't exist yet shows as plain
 text (page_url returns "").
-{% endcomment %}{% page_url "notifications:preferences" as preferences_url %}{% page_url "notifications:saved_searches" as searches_url %}<nav aria-label="Settings sections" class="-mx-1 flex gap-1 overflow-x-auto px-1 md:flex-col">
+{% endcomment %}{% page_url "notifications:saved_searches" as searches_url %}<nav aria-label="Settings sections" class="-mx-1 flex gap-1 overflow-x-auto px-1 md:flex-col">
   <a href="{% url 'accounts:profile' %}"{% if active == "profile" %} aria-current="page"{% endif %} class="whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors {% if active == 'profile' %}bg-sunk font-semibold text-ink{% else %}text-ink-soft hover:bg-sunk hover:text-ink{% endif %}">Profile</a>
-  {% if preferences_url %}<a href="{{ preferences_url }}"{% if active == "notifications" %} aria-current="page"{% endif %} class="whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors {% if active == 'notifications' %}bg-sunk font-semibold text-ink{% else %}text-ink-soft hover:bg-sunk hover:text-ink{% endif %}">Notifications</a>{% else %}<span class="whitespace-nowrap px-3 py-2.5 text-sm font-medium text-ink-muted">Notifications</span>{% endif %}
   {% if searches_url %}<a href="{{ searches_url }}"{% if active == "searches" %} aria-current="page"{% endif %} class="whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors {% if active == 'searches' %}bg-sunk font-semibold text-ink{% else %}text-ink-soft hover:bg-sunk hover:text-ink{% endif %}">Saved searches</a>{% else %}<span class="whitespace-nowrap px-3 py-2.5 text-sm font-medium text-ink-muted">Saved searches</span>{% endif %}
 </nav>

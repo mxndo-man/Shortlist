@@ -34,7 +34,6 @@
   {% page_url "landing" as landing_url %}
   {% page_url "home" as home_url %}
   {% page_url "notifications:saved_searches" as searches_url %}
-  {% page_url "notifications:preferences" as preferences_url %}
 
   <header class="sticky top-0 z-30 bg-bar text-ink shadow-bar" x-data="{ mobileOpen: false }" @keydown.escape.window="mobileOpen = false">
     <div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
@@ -99,7 +98,6 @@
               <div class="my-1 h-px bg-line"></div>
               <a role="menuitem" href="{% url 'accounts:profile' %}" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-ink transition-colors hover:bg-sunk">Settings</a>
               {% if searches_url %}<a role="menuitem" href="{{ searches_url }}" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-ink transition-colors hover:bg-sunk">Saved searches</a>{% endif %}
-              {% if preferences_url %}<a role="menuitem" href="{{ preferences_url }}" class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm text-ink transition-colors hover:bg-sunk">Notification settings</a>{% endif %}
               <div class="my-1 h-px bg-line"></div>
               <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
@@ -133,7 +131,6 @@
         {% if user.is_authenticated %}
           <a href="{% url 'accounts:profile' %}" class="block px-4 py-3 text-base font-medium text-ink hover:bg-sunk">Settings</a>
           {% if searches_url %}<a href="{{ searches_url }}" class="block px-4 py-3 text-base font-medium text-ink hover:bg-sunk">Saved searches</a>{% endif %}
-          {% if preferences_url %}<a href="{{ preferences_url }}" class="block px-4 py-3 text-base font-medium text-ink hover:bg-sunk">Notification settings</a>{% endif %}
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
             <button type="submit" class="block w-full px-4 py-3 text-left text-base font-medium text-alert-ink hover:bg-alert-soft">Log out</button>

@@ -182,6 +182,13 @@ if not DEBUG:
 
 AUTHENTICATION_BACKENDS = ["apps.accounts.backend.EmailOrUsernameModelBackend"]
 
+DEFAULT_FROM_EMAIL = env.str(
+    "DEFAULT_FROM_EMAIL",
+    default="no-reply@example.com",
+)
+
+# Without EMAIL_BACKEND, emails are printed in the terminal (runserver on a fresh clone).
+# Docker defaults to Mailpit; the live site sets Brevo's SMTP settings in .env.
 email_backend = env.str(
     "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
 )
@@ -191,8 +198,24 @@ if email_backend.endswith("smtp.EmailBackend"):
     _mailer["OPTIONS"] = {
         "host": env.str("EMAIL_HOST", default="localhost"),
         "port": env.int("EMAIL_PORT", default=1025),
+        "username": env.str("EMAIL_HOST_USER", default=""),
+        "password": env.str("EMAIL_HOST_PASSWORD", default=""),
+        "use_tls": env.bool("EMAIL_USE_TLS", default=False),
+        "use_ssl": env.bool("EMAIL_USE_SSL", default=False),
+        "timeout": env.int("EMAIL_TIMEOUT", default=15),
     }
+
 MAILERS = {"default": _mailer}
+
+# Errors from Django go to the container logs even with DEBUG off. Without this, a failed
+# password reset email (wrong Brevo key, unverified sender) is logged nowhere: Django catches
+# the error and still shows "check your inbox".
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"django": {"handlers": ["console"], "level": "ERROR"}},
+}
 
 # Celery / Redis
 REDIS_URL = env("REDIS_URL")

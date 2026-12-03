@@ -182,7 +182,7 @@ Then add `"apps.notifications.context_processors.notification_menu"` to `TEMPLAT
 - **Saving a search** happens on Discover (Armando's page): its form posts `name` and `filters` (the filters as JSON, the same dict `SavedSearch.filters` stores) to `save_search`. That view can live in either app; agree between you.
 - Each saved search links to Discover with its filters through `{{ search.filters|discover_query }}`. The line under it comes from `alerts_enabled` and `last_alerted_at`; the prototype's "4 new matches this week" would need a count per search, which the view could add later.
 - **Settings has two of the prototype's four switches.** The contracts have only `email_enabled` and `digest_hour`, so deadline reminders, board comments and instant matches aren't shown. Add fields to NotificationPreference if you want them back.
-- The in-app notification list is live at `/notifications/`, and saved searches at `/notifications/searches/`. The preferences page comes with the digest (#26); until then the settings menu shows it as plain text.
+- The in-app notification list is live at `/notifications/`, and saved searches at `/notifications/searches/`. The daily digest (#26) was cut, so the preferences page and its two controls were removed.
 
 ### Extraction review (Liam): how FieldReview and field_details feed the fact tiles
 

@@ -23,7 +23,7 @@ Internship postings are scattered across dozens of sites, and the facts that dec
 | **Tracker** | One card per application, moved through Saved → Applying → Applied → Interview → Offer (or Rejected / Withdrawn), with notes, dates and tasks. Remove anything you stop tracking. |
 | **Saved searches** | Save any Discover search, then reopen it from Settings. Your newest search with alerts on shows its three newest matches on your home page. |
 | **Home** | This week at a glance: your postings closing in the next two weeks, new matches, applications by status, tasks due, and comments from friends. It works for a brand-new account too. |
-| **Notifications** | In-app notifications with an unread count. The daily digest email is being finished (#26). |
+| **Notifications** | In-app notifications with an unread count. |
 
 Times are shown in each user's own time zone (set on the profile page).
 
@@ -43,18 +43,19 @@ We cut these to finish the rest well; each is noted on its issue.
 
 ```mermaid
 flowchart LR
-  U[Browser] --> CF[Cloudflare<br/>https, tunnel]
-  CF --> W[Django web app<br/>gunicorn]
-  W --> DB[(PostgreSQL)]
-  W --> R[(Redis queue)]
-  R --> K[Celery workers<br/>and scheduler]
-  K --> DB
-  K --> X[Extraction service<br/>FastAPI + AI model]
-  X --> J[Job board APIs<br/>Greenhouse, Lever, Ashby]
+  U[Browser] <-->|pages| CF[Cloudflare<br/>https, tunnel]
+  CF <-->|requests| W[Django web app<br/>gunicorn]
+  W <-->|read and write| DB[(PostgreSQL)]
+  B[Celery Beat<br/>scheduler] -->|"sync every 6 h,<br/>sweep every hour"| R[(Redis queue)]
+  R -->|next job| K[Celery workers]
+  K -->|"queue: read this posting"| R
+  K <-->|"fetch postings / read a posting<br/>(HTTP, answers come back)"| X[Extraction service<br/>FastAPI + AI model]
+  X <-->|"list postings"| J[Job board APIs<br/>Greenhouse, Lever, Ashby]
+  K -->|"save postings, facts,<br/>fact checks"| DB
 ```
 
 - **Django** serves the pages and stores everything in **PostgreSQL**.
-- Slow work runs in the background on **Celery workers**, so a page never waits on it: syncing the job boards every 6 hours, reading new or changed postings with the AI, and (soon) the daily digest. **Redis** holds the queue of waiting jobs.
+- Slow work runs in the background on **Celery workers**, so a page never waits on it. **Celery Beat** (the scheduler) drops jobs into **Redis** (the queue): a sync every 6 hours, and an hourly sweep for postings still waiting to be read. A worker picks up a job, asks the extraction service for an employer's current postings or for one posting's facts, and saves the answers in PostgreSQL. A sync that finds new or changed postings queues one "read this posting" job for each. The website only reads and writes the database, so the next page view shows the new postings and their facts.
 - The **extraction service** is a separate program in its own container. Django reaches it only through `apps/extraction_client`; a stub mode returns canned answers so the app runs without it.
 - **Who wins when sources disagree:** a student's check beats the job board, which beats the AI. Every place that writes a fact follows this rule.
 - In production, **Cloudflare** handles https and passes requests through a **tunnel** to the app, so no port on the host machine is open to the internet.
@@ -211,5 +212,5 @@ Deliverable 2 prototypes: [Figma prototype](https://www.figma.com/make/N1iVg8gFK
 | --- | --- |
 | Multi-user and social | Boards with join codes and comments; the shared catalog; fact checks that show for everyone |
 | Create / read / update / delete | Boards, saved postings, comments, applications, tasks, saved searches, fact checks |
-| Notifications and reminders | In-app notifications (welcome, board activity) with an unread count; tasks with due dates and "Due this week" on Home and the Tracker. The daily digest email (due tasks, closing deadlines, new matches) is being finished (#26) |
+| Notifications and reminders | In-app notifications (welcome, board activity) with an unread count; tasks with due dates and "Due this week" on Home and the Tracker. The daily digest email was cut (#26). |
 | SDLC and Agile | Issues, weekly sprints, contracts, CI, code review |

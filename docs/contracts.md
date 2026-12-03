@@ -311,10 +311,10 @@ Constraint: unique (user, posting).
 
 ### 2.6 notifications (Azaelp2005)
 
-`Notification`: one alert for one user, shown in the app and included in the daily email digest.
+`Notification`: one alert for one user, shown in the app. (A daily email digest was planned and cut, #26; `NotificationPreference` below is kept but unused.)
 `WELCOME`, `NEW_BOARD`, and `MEMBER_JOINED` are additional kinds for welcome,
 board-created, and board-membership alerts. `title` is an optional display heading
-used for welcome and digest notifications.
+used for welcome notifications.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -345,7 +345,7 @@ Constraint: unique (user, dedupe_key).
 | user | FK → User, `CASCADE` | Only its owner ever sees it |
 | name | CharField(100) | |
 | filters | JSONField, default empty dict | Same keys as Discover's filters, for example `{"citizenship": ["NONE_MENTIONED"], "deadline_within_days": 30}` |
-| alerts_enabled | BooleanField, default True | Include new matches in the digest |
+| alerts_enabled | BooleanField, default True | Show this search's new matches on Home (the newest such search) |
 | last_alerted_at | DateTimeField, null | Only postings first seen after this count as new |
 | created_at | DateTimeField, auto_now_add | |
 

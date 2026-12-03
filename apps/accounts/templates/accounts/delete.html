@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Delete account · Shortlist{% endblock %}
+
+{% block content %}
+{% comment %}
+Settings > Delete account (accounts:delete, DeleteAccountView). The view passes:
+  form               DeleteAccountForm (one field: password)
+  handed_over        [(board, new owner)] for shared boards this user owns
+  deleted_boards     boards only this user is on
+  application_count  how many tracker applications go
+Posting the right password deletes the account (apps/accounts/services.py) and logs out.
+{% endcomment %}
+<div class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+  <h1 class="text-h1 font-semibold text-ink">Settings</h1>
+  <div class="mt-8 grid grid-cols-1 gap-8 md:grid-cols-[200px_minmax(0,1fr)]">
+    {% include "components/settings_nav.html" with active="profile" %}
+    <div class="min-w-0 max-w-2xl">
+      <section class="bg-paper p-6 shadow-pixel">
+        <h2 class="text-h2 font-semibold text-ink">Delete your account</h2>
+        <p class="mt-1 text-sm text-ink-muted">This can't be undone. Deleting @{{ user.username }} removes:</p>
+        <ul class="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-6 text-ink-soft">
+          <li>your tracker ({{ application_count }} application{{ application_count|pluralize }}) and its tasks and notes</li>
+          <li>your saved searches, notifications and comments on every board</li>
+          {% for board in deleted_boards %}
+            <li>the board <span class="font-semibold text-ink">{{ board.name }}</span> (only you are on it)</li>
+          {% endfor %}
+        </ul>
+        {% if handed_over %}
+          <p class="mt-4 text-sm text-ink-muted">Shared boards you own stay for their other members:</p>
+          <ul class="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-6 text-ink-soft">
+            {% for board, new_owner in handed_over %}
+              {% display_name new_owner as name %}
+              <li><span class="font-semibold text-ink">{{ board.name }}</span> goes to {{ name }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        <p class="mt-4 text-sm text-ink-muted">Postings you saved to shared boards and facts you checked stay, without your name.</p>
+
+        <form method="post" novalidate class="mt-6 space-y-4" x-data @submit="if (!confirm('Delete your account for good?')) $event.preventDefault()">
+          {% csrf_token %}
+          {% include "components/field.html" with field=form.password label="Type your password to confirm" autocomplete="current-password" no_hint=True %}
+          <div class="flex flex-wrap items-center gap-3 pt-2">
+            <button type="submit" class="{% button_class 'danger' 'md' 'border-2 border-alert-ink' %}">{% icon "trash-2" "size-4" %}Delete my account</button>
+            <a href="{% url 'accounts:profile' %}" class="{% button_class 'ghost' %}">Cancel</a>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
