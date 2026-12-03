@@ -6,5 +6,5 @@ Notifications summary
 - The notifications page requires login and lists only the signed-in user's notifications.
 - The list and bell use the stored title, message, and read status. A context processor provides the latest five notifications and unread count to authenticated users.
 - The "mark all read" and "open notification" actions are POST-only and only update notifications owned by the signed-in user.
-- Celery Beat runs `send_daily_digest` daily at 8:00 AM Chicago time. It creates a generic digest notification for each active user with a `DIGEST:<date>` deduplication key.
-- Celery task discovery, the scheduled task path, and the `CELERY_*` Redis settings are configured for the notification tasks. Redis, a Celery worker, and Celery Beat must be running for scheduled notifications to execute.
+- The daily digest email was cut (#26): there is no digest task. `NotificationPreference` (email_enabled, digest_hour) is kept in the database but unused.
+- Notifications are created by signals when they happen (welcome, board created, member joined); nothing is scheduled.

@@ -568,7 +568,7 @@ def _reverse_first(names, args):
 def page_url(context, name, *args):
     """Link to a page by its contract URL name (docs/contracts.md section 7), or "" if
     nothing serves it yet; the nav and settings menu then show plain text instead of a
-    broken link (e.g. notifications:preferences until that page exists)."""
+    broken link (a page that doesn't exist yet)."""
     return _reverse_first([name], args)
 
 
@@ -851,17 +851,7 @@ def saved_search_line(search):
         return "Alerts are off"
     if search.last_alerted_at:
         return f"Alerts are on · last checked {timesince(search.last_alerted_at)} ago"
-    return "Alerts are on · new matches show up in your daily digest"
-
-
-@register.simple_tag
-def digest_hours():
-    """(hour, label) for every NotificationPreference.digest_hour: (8, "8:00 AM")."""
-    # Written out by hand: it's only the hour, so there's no date or time zone involved.
-    return [
-        (hour, f"{hour % 12 or 12}:00 {'AM' if hour < 12 else 'PM'}")
-        for hour in range(24)
-    ]
+    return "Alerts are on"
 
 
 @register.simple_tag

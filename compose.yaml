@@ -4,9 +4,12 @@ x-shortList-Django: &django
   environment: &django-env
     DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     REDIS_URL: redis://redis:6379/0
-    EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
-    EMAIL_HOST: mailpit      # the service name works as a hostname
-    EMAIL_PORT: "1025" # this port is fine hardcoded atm, but if we advance to a real port then swithc it and change .env
+    # Email goes to Mailpit (the test inbox) unless .env sets a real server, e.g. Brevo's
+    # smtp-relay.brevo.com:587 for the live site. ${VAR:-default} reads .env first.
+    # (EMAIL_HOST_USER/PASSWORD/USE_TLS come straight from env_file.)
+    EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.smtp.EmailBackend}
+    EMAIL_HOST: ${EMAIL_HOST:-mailpit}       # the service name works as a hostname
+    EMAIL_PORT: "${EMAIL_PORT:-1025}"
     EXTRACTOR_MODE: live
     EXTRACTOR_URL: http://extractor:8001   # inside Compose, the service name is the hostname
     # the student needs 30-90 seconds per posting on a CPU; the client's default is 30 s.

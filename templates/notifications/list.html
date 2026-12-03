@@ -12,7 +12,6 @@ notifications/partials/item.html.
 {% endcomment %}
 {% unread_count notifications as unread %}
 {% form_url "mark_all_read" as mark_url %}
-{% page_url "notifications:preferences" as preferences_url %}
 <div class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
   <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div class="min-w-0">
@@ -20,7 +19,6 @@ notifications/partials/item.html.
       <p class="mt-2 text-base text-ink-soft">{% if unread %}{{ unread }} unread{% else %}You're all caught up.{% endif %}</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      {% if preferences_url %}<a href="{{ preferences_url }}" class="{% button_class 'ghost' %}">Settings</a>{% endif %}
       <form method="post" action="{{ mark_url }}">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -34,7 +32,7 @@ notifications/partials/item.html.
       {% for notification in notifications %}<li>{% include "notifications/partials/item.html" with notification=notification %}</li>{% endfor %}
     </ul>
   {% else %}
-    {% include "components/empty_state.html" with title="No notifications yet" body="You'll hear here about deadlines coming up, tasks due and new matches for your saved searches." class="mt-8" only %}
+    {% include "components/empty_state.html" with title="No notifications yet" body="You'll hear here when you create a board or someone joins one of yours." class="mt-8" only %}
   {% endif %}
 </div>
 {% endblock %}

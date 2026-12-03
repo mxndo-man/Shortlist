@@ -35,3 +35,21 @@ class ProfileForm(forms.ModelForm):
     class Meta:
         model = CustomUser
         fields = ("display_name", "graduation_term", "time_zone")
+
+
+class DeleteAccountForm(forms.Form):
+    """The delete-account page: the user types their password to confirm."""
+
+    password = forms.CharField(
+        label="Your password", strip=False, widget=forms.PasswordInput
+    )
+
+    def __init__(self, *args, user: CustomUser, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if not self.user.check_password(password):
+            raise ValidationError("That password is wrong.")
+        return password

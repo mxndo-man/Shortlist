@@ -111,9 +111,7 @@ class SaveSearchView(LoginRequiredMixin, RedirectURLMixin, View):
             messages.info(request, "You already saved this search.")
         else:
             SavedSearch.objects.create(user=request.user, name=name, filters=filters)
-            messages.success(
-                request, "Search saved. New matches will be in your digest."
-            )
+            messages.success(request, "Search saved. New matches will show on Home.")
         return redirect(back)
 
 

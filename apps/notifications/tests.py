@@ -12,7 +12,6 @@ from apps.accounts.models import CustomUser
 from apps.boards.models import Board, Membership
 
 from .models import Notification, NotificationPreference, SavedSearch
-from .tasks import send_daily_digest
 
 
 class NotificationViewsTests(TestCase):
@@ -183,39 +182,6 @@ class NotificationViewsTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("notifications:mark_all_read"))
         self.assertEqual(response.status_code, 405)
-
-
-class NotificationTasksTests(TestCase):
-    def test_daily_digest_is_a_no_op_until_email_delivery_is_implemented(self):
-        user_model = get_user_model()
-        active_users = [
-            user_model.objects.create_user(
-                username=f"active-{number}",
-                email=f"active-{number}@example.com",
-                password="test-password",
-            )
-            for number in range(2)
-        ]
-        user_model.objects.create_user(
-            username="inactive",
-            email="inactive@example.com",
-            password="test-password",
-            is_active=False,
-        )
-
-        notification_count = Notification.objects.count()
-        created_count = send_daily_digest()
-        repeat_count = send_daily_digest()
-
-        self.assertEqual(created_count, 0)
-        self.assertEqual(repeat_count, 0)
-        self.assertEqual(Notification.objects.count(), notification_count)
-        self.assertFalse(
-            Notification.objects.filter(
-                user__in=active_users,
-                title="Daily digest",
-            ).exists()
-        )
 
 
 class MembershipNotificationSignalTests(TestCase):

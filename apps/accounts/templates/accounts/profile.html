@@ -23,6 +23,12 @@
           </div>
         </form>
       </section>
+
+      <section class="mt-8 bg-paper p-6 shadow-pixel">
+        <h2 class="text-h2 font-semibold text-ink">Delete account</h2>
+        <p class="mt-1 text-sm text-ink-muted">Removes your tracker, saved searches and comments for good. Shared boards you own go to another member.</p>
+        <a href="{% url 'accounts:delete' %}" class="mt-4 {% button_class 'danger' 'sm' 'border-2 border-alert-ink' %}">Delete my account…</a>
+      </section>
     </div>
   </div>
 </div>

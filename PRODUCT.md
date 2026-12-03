@@ -30,14 +30,14 @@ The extraction is what makes Shortlist different. It reads each posting and pull
 - **Review queue:** uncertain fields shown with their evidence; accept or edit. A person's correction is never overwritten.
 - **Boards:** create a board, invite friends with a join code, save postings, comment privately. Owner and member roles.
 - **Tracker:** one application per posting moving through saved → applying → applied → interview → offer, or ending as rejected or withdrawn; tasks with due dates, optionally tied to an application.
-- **Reminders:** a daily digest in the app and by email (tasks due soon, approaching deadlines, new matches for saved searches).
+- **Reminders:** in-app notifications, tasks due this week, and new matches for saved searches on Home. (A daily digest email was planned and cut.)
 - **Home:** this week at a glance; must work for a brand-new user with nothing yet.
 - Students use it on laptops and phones; every page is checked at 1440 and 390 px wide, logged in and logged out.
 
 ## Capabilities and Constraints
 
 - Django server-rendered templates with Tailwind (`django-tailwind-cli`), Alpine.js, and htmx. PostgreSQL, Celery + Redis for background work, and a separate FastAPI extraction service reached only through `apps/extraction_client`.
-- **Status (Nov 29, 2026):** every page works on real data and the site is live at https://shortlistinternships.com; the daily digest email is being finished (#26). The current state per feature is in `docs/user_stories.md`.
+- **Status (Nov 29, 2026):** every page works on real data and the site is live at https://shortlistinternships.com; the daily digest email was cut (#26). The current state per feature is in `docs/user_stories.md`.
 - Templates in `templates/` are the real pages; data shapes follow `docs/contracts.md`, and `docs/frontend-handoff.md` explains how views plug in. Links use `get_absolute_url()`, forms use `{% form_url %}`.
 - Each owner builds inside their own apps. Shared files (`base.html`, `config/settings.py`, `pyproject.toml`, `uv.lock`, CI) change only through a PR all three teammates approve.
 - The repo and its `docs/` GitHub Pages site are public. Nothing private goes in code, docs, issues, PRs, or commits.

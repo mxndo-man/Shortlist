@@ -3,7 +3,7 @@ The bell in the top bar and its menu. base.html shows it when the page has
 notification_menu = {"notifications": the latest few, newest first, "unread_count": all unread}.
 Add that to every page with a context processor (see docs/frontend-handoff.md).
 "Mark all as read" posts next to {% form_url "mark_all_read" %}.
-{% endcomment %}{% form_url "mark_all_read" as mark_url %}{% page_url "notifications:list" as list_url %}{% page_url "notifications:preferences" as preferences_url %}<div class="relative" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
+{% endcomment %}{% form_url "mark_all_read" as mark_url %}{% page_url "notifications:list" as list_url %}<div class="relative" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
   <button type="button" @click="open = !open" :aria-expanded="open" aria-expanded="false" aria-haspopup="true" aria-label="Notifications{% if menu.unread_count %}, {{ menu.unread_count }} unread{% endif %}" class="relative inline-flex size-9 items-center justify-center text-ink-soft hover:bg-sunk" :class="open && 'bg-sunk'">
     {% icon "bell" "size-5" %}
     {% if menu.unread_count %}<span aria-hidden="true" class="absolute right-2 top-2 size-2 bg-action ring-2 ring-bar"></span>{% endif %}
@@ -25,10 +25,9 @@ Add that to every page with a context processor (see docs/frontend-handoff.md).
     {% else %}
       <p class="px-4 py-8 text-center text-sm text-ink-muted">You're all caught up.</p>
     {% endif %}
-    {% if list_url or preferences_url %}
+    {% if list_url %}
       <div class="flex border-t border-line p-1.5">
-        {% if list_url %}<a href="{{ list_url }}" class="flex-1 px-3 py-2.5 text-center text-sm font-medium text-ink-soft hover:bg-canvas">See all</a>{% endif %}
-        {% if preferences_url %}<a href="{{ preferences_url }}" class="flex-1 px-3 py-2.5 text-center text-sm font-medium text-ink-soft hover:bg-canvas">Notification settings</a>{% endif %}
+        <a href="{{ list_url }}" class="flex-1 px-3 py-2.5 text-center text-sm font-medium text-ink-soft hover:bg-canvas">See all</a>
       </div>
     {% endif %}
   </div>
