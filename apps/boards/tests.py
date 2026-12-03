@@ -3,6 +3,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from apps.accounts.models import CustomUser
+from apps.postings.models import BoardPosting, Comment
+from apps.postings.tests import make_posting
 
 from .models import Board, Membership
 from .services import create_user_board, join_by_code, leave_board, remove_member
@@ -85,3 +87,47 @@ class BoardTests(TestCase):
         self.assertContains(response, self.board.name)
         self.assertNotContains(response, other_board.name)
         self.assertEqual(Board.objects.count(), 2)
+
+    def _comment(self, author, board=None):
+        item = BoardPosting.objects.create(
+            board=board or self.board, posting=make_posting()
+        )
+        return Comment.objects.create(board_posting=item, author=author, body="hi")
+
+    def test_remove_member_deletes_their_comments_on_that_board_only(self):
+        other = create_user_board(self.owner, "Other")
+        join_by_code(self.member, other.join_code)
+        kept_elsewhere = self._comment(self.member, other)
+        kept_owner = self._comment(self.owner)
+        self._comment(self.member)
+
+        remove_member(self.owner, self.member, self.board)
+
+        self.assertEqual(
+            set(Comment.objects.values_list("pk", flat=True)),
+            {kept_elsewhere.pk, kept_owner.pk},
+        )
+
+    def test_owner_deletes_single_comment(self):
+        comment = self._comment(self.member)
+        url = reverse("boards:delete_comment", args=[comment.pk])
+
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.assertTrue(Comment.objects.filter(pk=comment.pk).exists())
+
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertFalse(Comment.objects.filter(pk=comment.pk).exists())
+
+    def test_detail_shows_delete_comment_to_owner_only(self):
+        comment = self._comment(self.member)
+        url = comment.board_posting.get_absolute_url()
+        delete_url = reverse("boards:delete_comment", args=[comment.pk])
+
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(url), delete_url)
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(url), delete_url)

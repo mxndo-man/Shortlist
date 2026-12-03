@@ -2,6 +2,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 
 from apps.accounts.models import CustomUser
+from apps.postings.models import Comment
 
 from .models import Board, Membership
 from .permissions import is_owner
@@ -42,6 +43,7 @@ def join_by_code(user: CustomUser, join_code: str) -> Board:
     return board
 
 
+@transaction.atomic
 def remove_member(actor: CustomUser, target_user: CustomUser, board: Board) -> None:
     """To remove ta member from the board.
 
@@ -63,6 +65,7 @@ def remove_member(actor: CustomUser, target_user: CustomUser, board: Board) -> N
         raise ValueError("Owner cannot be removed.")
 
     target.delete()
+    Comment.objects.filter(board_posting__board=board, author=target_user).delete()
 
 
 def leave_board(user: CustomUser, board: Board) -> None:
