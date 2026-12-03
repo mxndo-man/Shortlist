@@ -585,6 +585,7 @@ FORM_URL_NAMES = {
     "save_to_board": "boards:save_posting",
     "remove_from_board": "boards:remove_posting",
     "comment": "boards:comment",
+    "delete_comment": "boards:delete_comment",
     "track": "tracker:track",
     "move_application": "tracker:move_application",
     "add_task": "tracker:add_task",

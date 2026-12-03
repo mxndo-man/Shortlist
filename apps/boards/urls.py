@@ -12,6 +12,11 @@ urlpatterns: list = [
     path("save/", views.save_to_board_view, name="save_posting"),
     path("unsave/", views.remove_from_board_view, name="remove_posting"),
     path("comment/", views.comment_view, name="comment"),
+    path(
+        "comment/<int:comment_id>/delete/",
+        views.delete_comment_view,
+        name="delete_comment",
+    ),
     path("<int:board_id>/leave/", views.leave_board_view, name="leave"),
     path("<int:board_id>/edit/", views.edit_board_view, name="edit"),
     path("<int:board_id>/delete/", views.delete_board_view, name="delete"),

@@ -105,6 +105,14 @@ the ui helpers. Forms post through {% form_url %}:
                   </p>
                   <p class="mt-0.5 text-sm leading-6 text-ink-soft">{{ comment.body|linebreaksbr }}</p>
                 </div>
+                {% if my_role == "OWNER" %}
+                  {% form_url "delete_comment" comment.id as delete_comment_url %}
+                  <form method="post" action="{{ delete_comment_url }}" x-data @submit="if (!confirm('Delete this comment?')) $event.preventDefault()">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="flex size-8 items-center justify-center text-ink-muted hover:bg-alert-soft hover:text-alert-ink">{% icon "trash-2" "size-4" %}<span class="sr-only">Delete comment</span></button>
+                  </form>
+                {% endif %}
               </li>
             {% empty %}
               <li class="py-6 text-center text-sm text-ink-muted">No comments yet. Start the conversation.</li>
@@ -171,7 +179,7 @@ the ui helpers. Forms post through {% form_url %}:
           {% elif my_role == "OWNER" %}
             {% form_url "remove_member" board.pk membership.user_id as remove_url %}
             {% display_name membership.user as name %}
-            <form method="post" action="{{ remove_url }}" x-data @submit="if (!confirm('Remove {{ name|escapejs }} from {{ board.name|escapejs }}?')) $event.preventDefault()">
+            <form method="post" action="{{ remove_url }}" x-data @submit="if (!confirm('Remove {{ name|escapejs }} from {{ board.name|escapejs }}? Their comments here go too.')) $event.preventDefault()">
               {% csrf_token %}
               <input type="hidden" name="next" value="{{ request.get_full_path }}">
               <button type="submit" class="{% button_class 'danger' 'sm' %}">Remove<span class="sr-only"> {{ name }}</span></button>
