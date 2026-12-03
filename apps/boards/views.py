@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, prefetch_related_objects
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -321,3 +322,18 @@ def comment_view(request):
     _touch(item.board)
     # Land on the new comment in this posting's discussion.
     return redirect(f"{item.get_absolute_url()}#comment-{comment.pk}")
+
+
+@login_required
+@require_POST
+def delete_comment_view(request, comment_id: int):
+    """Delete one comment (form action delete_comment). Board owner only."""
+    comment = get_object_or_404(
+        Comment.objects.select_related("board_posting"), pk=comment_id
+    )
+    board = get_board(request.user, comment.board_posting.board_id)  # 404 non-members
+    if not is_owner(request.user, board):
+        raise PermissionDenied()
+    comment.delete()
+    messages.success(request, "Comment deleted.")
+    return redirect(next_or(request, comment.board_posting.get_absolute_url()))
