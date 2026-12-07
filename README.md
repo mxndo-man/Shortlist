@@ -2,7 +2,7 @@
 
 **Shortlist** pulls internship postings from employers' public job boards, uses AI to read each one for the facts that decide whether you can apply (deadline, citizenship, clearance, degree, pay), and lets groups of students save, discuss and track applications together.
 
-*CSCI 3340 Software Engineering 1, UTRGV, Fall 2026. Final demo: Monday, December 7.*
+*CSCI 3340 Software Engineering 1, UTRGV, Fall 2026. Final demo: Monday, December 7. Presented  December 3rd(Thursday), in office hours.*
 
 **Live:** <https://shortlistinternships.com> (hosted from a team member's PC through a Cloudflare tunnel during grading).
 
@@ -181,9 +181,9 @@ docs/        user stories, contracts, frontend handoff, wireframes (published, s
 
 | Person | Role | Owns |
 | --- | --- | --- |
-| [@liamreeves34](https://github.com/liamreeves34) | Data pipeline and AI lead | Job-board sync (`ingestion`), `extraction_client`, the extraction service, hosting |
-| [@mxndo-man](https://github.com/mxndo-man) | Tech lead | Repo, CI, Docker Compose, settings; boards; postings |
-| [@Azaelp2005](https://github.com/Azaelp2005) | Accounts, tracker and notifications | Accounts; applications and tasks; notifications; wireframes |
+| [@liamreeves34](https://github.com/liamreeves34) (Liam Reeves)| Data pipeline and AI lead | Job-board sync (`ingestion`), `extraction_client`, the extraction service, hosting |
+| [@mxndo-man](https://github.com/mxndo-man) (Armando Sanchez)| Tech lead | Repo, CI, Docker Compose, settings; boards; postings |
+| [@Azaelp2005](https://github.com/Azaelp2005) (Azael Perez)| Accounts, tracker and notifications | Accounts; applications and tasks; notifications; wireframes |
 
 Shared files (`base.html`, `config/settings.py`, `pyproject.toml`, `uv.lock`, CI) change only through a PR all three approve. Parts of the code were written with AI assistance (Claude); each pull request says which files, and the author reviewed them before merging.
 
